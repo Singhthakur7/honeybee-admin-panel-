@@ -1,4 +1,4 @@
-import { APP_CONFIG } from '../config';
+import { getRuntimeConfig } from '../config';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -17,11 +17,13 @@ export async function uploadImageToCloudinary(file: File): Promise<CloudinaryUpl
     throw new Error('Image exceeds the 10 MB upload limit.');
   }
 
+  const { cloudinary } = getRuntimeConfig();
+
   const formData = new FormData();
   formData.append('file', file);
-  formData.append('upload_preset', APP_CONFIG.cloudinary.uploadPreset);
+  formData.append('upload_preset', cloudinary.uploadPreset);
 
-  const response = await fetch(APP_CONFIG.cloudinary.uploadUrl, {
+  const response = await fetch(cloudinary.uploadUrl, {
     method: 'POST',
     body: formData,
   });

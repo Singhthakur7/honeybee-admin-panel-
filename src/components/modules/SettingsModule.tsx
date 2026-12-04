@@ -1,16 +1,48 @@
-import React, { useEffect, useState } from 'react';
-import { Bot, Code2, Eye, EyeOff, Save, Settings } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Bot,
+  CheckCircle2,
+  Code2,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  Save,
+  Server,
+  Settings,
+  XCircle,
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
 import type { RawJsonTarget } from '../../types/honybee';
+
+interface EnvVarStatus {
+  name: string;
+  required: boolean;
+  configured: boolean;
+  note: string;
+}
+
+interface EnvStatusResponse {
+  runtime: string;
+  variables: EnvVarStatus[];
+  customOverridesCount: number;
+  customOverrideNames: string[];
+}
 
 interface SettingsModuleProps {
   onOpenRawJson: (target: RawJsonTarget) => void;
 }
 
 export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
+  const { token } = useAuth();
   const { appConfig, saveAppConfig, saveAiBotConfig } = useFirebaseData();
   const { toast } = useToast();
+
+  // Vercel Environment Status State
+  const [envStatus, setEnvStatus] = useState<EnvStatusResponse | null>(null);
+  const [envLoading, setEnvLoading] = useState(false);
+  const [envError, setEnvError] = useState<string | null>(null);
 
   // Global App Config State
   const [maintenanceMode, setMaintenanceMode] = useState(appConfig.maintenanceMode);
@@ -41,6 +73,35 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
   const [aiModel, setAiModel] = useState(appConfig.aiBot.model);
   const [showAiKey, setShowAiKey] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
+
+  const loadEnvStatus = useCallback(async () => {
+    if (!token) return;
+    setEnvLoading(true);
+    setEnvError(null);
+    try {
+      const res = await fetch('/api/env-status', {
+        credentials: 'include',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (!res.ok || !ct.includes('application/json')) {
+        throw new Error('Environment status endpoint is not reachable on server.');
+      }
+      const data = (await res.json()) as EnvStatusResponse;
+      setEnvStatus(data);
+    } catch (err) {
+      setEnvError(err instanceof Error ? err.message : 'Unable to check server environment.');
+    } finally {
+      setEnvLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void loadEnvStatus();
+  }, [loadEnvStatus]);
 
   useEffect(() => {
     setMaintenanceMode(appConfig.maintenanceMode);
@@ -140,6 +201,96 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
           Edit /appConfig JSON
         </button>
       </div>
+
+      {/* Read-Only Vercel Environment Status Box */}
+      <section className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5">
+          <div className="flex items-center gap-2.5">
+            <Server className="h-4 w-4 text-amber-400" />
+            <div>
+              <h3 className="font-display text-sm font-semibold text-zinc-100">
+                Vercel Environment Status
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Read-only verification of server variables (values are never exposed)
+                {envStatus ? ` · ${envStatus.runtime}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={envLoading}
+            onClick={() => void loadEnvStatus()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-zinc-100 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${envLoading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
+
+        {envError ? (
+          <p className="text-xs text-rose-400">{envError}</p>
+        ) : !envStatus ? (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-10 animate-pulse rounded-xl bg-white/[0.04]" />
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {envStatus.variables.map((item) => (
+                <div
+                  key={item.name}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#09090B] px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-xs text-zinc-200">{item.name}</p>
+                    <p className="truncate text-[11px] text-zinc-500">{item.note}</p>
+                  </div>
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1 text-xs font-medium whitespace-nowrap ${
+                      item.configured
+                        ? 'text-emerald-400'
+                        : item.required
+                          ? 'text-rose-400'
+                          : 'text-zinc-500'
+                    }`}
+                  >
+                    {item.configured ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Set
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="h-3.5 w-3.5" />
+                        {item.required ? 'Missing' : 'Default'}
+                      </>
+                    )}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-zinc-500">
+              <span>
+                Custom <span className="font-mono text-zinc-300">HONEYBEE_*</span> /{' '}
+                <span className="font-mono text-zinc-300">VITE_*</span> overrides detected:{' '}
+                <span className="font-mono font-semibold text-amber-400 tabular-nums">
+                  {envStatus.customOverridesCount}
+                </span>
+              </span>
+              {envStatus.customOverrideNames.length > 0 && (
+                <span className="font-mono text-[11px] text-zinc-400 truncate max-w-md">
+                  {envStatus.customOverrideNames.join(', ')}
+                </span>
+              )}
+            </div>
+          </>
+        )}
+      </section>
 
       {/* AI Companion Chatbot Control Card (/appConfig/aiBot) */}
       <form

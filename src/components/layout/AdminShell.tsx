@@ -49,7 +49,7 @@ const MODULE_TITLES: Record<ModuleKey, string> = {
 };
 
 export function AdminShell({ activeModule, onSelectModule, children }: AdminShellProps) {
-  const { admin, logout } = useAuth();
+  const { admin, runtimeConfig, logout } = useAuth();
   const { connected, dbError, users, chats, calls, likes, transactions } = useFirebaseData();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -129,7 +129,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
             <BrandMark className="h-7 w-7 shrink-0" />
             {!collapsed && (
               <span className="font-display text-base font-bold tracking-tight text-zinc-100 whitespace-nowrap">
-                HoneyBee Admin
+                {runtimeConfig.brandName} Admin
               </span>
             )}
           </div>
@@ -203,7 +203,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
               <div className="flex items-center gap-2.5">
                 <BrandMark className="h-7 w-7" />
                 <span className="font-display text-base font-bold tracking-tight text-zinc-100">
-                  HoneyBee Admin
+                  {runtimeConfig.brandName} Admin
                 </span>
               </div>
               <button
@@ -220,7 +220,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate text-xs font-medium text-zinc-200">{admin?.email}</p>
-                  <p className="text-[11px] text-zinc-500">HoneyBee Admin</p>
+                  <p className="text-[11px] text-zinc-500">{runtimeConfig.brandName} Admin</p>
                 </div>
                 <button
                   type="button"
@@ -249,7 +249,9 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="hidden sm:inline text-zinc-500 whitespace-nowrap">HoneyBee</span>
+              <span className="hidden sm:inline text-zinc-500 whitespace-nowrap">
+                {runtimeConfig.brandName}
+              </span>
               <span className="hidden sm:inline text-zinc-700" aria-hidden="true">
                 /
               </span>

@@ -1,24 +1,30 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
-import { APP_CONFIG } from '../../config';
 import { useAuth } from '../../context/AuthContext';
 import { BrandMark } from '../ui/BrandMark';
 
 export function LoginGate() {
-  const { initializing, login } = useAuth();
-  const [email, setEmail] = useState<string>(APP_CONFIG.adminEmail);
+  const { initializing, runtimeConfig, login } = useAuth();
+  const [email, setEmail] = useState<string>(runtimeConfig.adminEmail);
+  const [emailTouched, setEmailTouched] = useState(false);
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!emailTouched && runtimeConfig.adminEmail) {
+      setEmail(runtimeConfig.adminEmail);
+    }
+  }, [runtimeConfig.adminEmail, emailTouched]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
-      await login(email.trim(), password, remember);
+      await login(email.trim(), password.trim(), remember);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed.');
     } finally {
@@ -38,7 +44,7 @@ export function LoginGate() {
           <BrandMark className="h-10 w-10 shrink-0" />
           <div>
             <h1 className="font-display text-xl font-bold tracking-tight text-zinc-100">
-              {APP_CONFIG.brandName} Admin
+              {runtimeConfig.brandName} Admin
             </h1>
             <p className="text-xs text-zinc-400">Operations &amp; Moderation Console</p>
           </div>
@@ -58,7 +64,8 @@ export function LoginGate() {
                   Admin Sign In
                 </h2>
                 <p className="mt-1 text-sm text-zinc-400 leading-relaxed">
-                  Sign in with your HoneyBee administrator account to access live data.
+                  Sign in with your {runtimeConfig.brandName} administrator account to access live
+                  data.
                 </p>
               </div>
 
@@ -78,8 +85,11 @@ export function LoginGate() {
                       required
                       autoComplete="username"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="admin@honeybee.com"
+                      onChange={(e) => {
+                        setEmailTouched(true);
+                        setEmail(e.target.value);
+                      }}
+                      placeholder={runtimeConfig.adminEmail}
                       className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] py-2.5 pl-10 pr-4 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
                     />
                   </div>

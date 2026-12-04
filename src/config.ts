@@ -1,4 +1,34 @@
-export const APP_CONFIG = {
+export interface RuntimeAppConfig {
+  brandName: string;
+  adminEmail: string;
+  firebase: {
+    apiKey?: string;
+    authDomain: string;
+    databaseURL: string;
+    projectId: string;
+    storageBucket: string;
+    messagingSenderId: string;
+    appId: string;
+  };
+  cloudinary: {
+    cloudName: string;
+    uploadPreset: string;
+    uploadUrl: string;
+  };
+  oneSignal: {
+    appId: string;
+    androidChannelId: string;
+    endpoint: string;
+  };
+  defaultAiBot: {
+    enabled: boolean;
+    autoGreetOnLogin: boolean;
+    apiBaseUrl: string;
+    model: string;
+  };
+}
+
+export const APP_CONFIG: RuntimeAppConfig = {
   brandName: 'HoneyBee',
   adminEmail: 'admin@honeybee.com',
   firebase: {
@@ -25,4 +55,69 @@ export const APP_CONFIG = {
     apiBaseUrl: 'https://api.groq.com/openai/v1/chat/completions',
     model: 'llama-3.3-70b-versatile',
   },
-} as const;
+};
+
+let runtimeConfig: RuntimeAppConfig = APP_CONFIG;
+let publicConfigPromise: Promise<RuntimeAppConfig> | null = null;
+const listeners = new Set<(cfg: RuntimeAppConfig) => void>();
+
+export function getRuntimeConfig(): RuntimeAppConfig {
+  return runtimeConfig;
+}
+
+export function subscribeRuntimeConfig(listener: (cfg: RuntimeAppConfig) => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function loadRuntimePublicConfig(): Promise<RuntimeAppConfig> {
+  if (publicConfigPromise) return publicConfigPromise;
+
+  publicConfigPromise = (async () => {
+    try {
+      const res = await fetch('/api/public-config', {
+        headers: { Accept: 'application/json' },
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        return runtimeConfig;
+      }
+      const data = (await res.json()) as Partial<RuntimeAppConfig>;
+      runtimeConfig = {
+        brandName: typeof data.brandName === 'string' && data.brandName.trim()
+          ? data.brandName.trim()
+          : APP_CONFIG.brandName,
+        adminEmail: typeof data.adminEmail === 'string' && data.adminEmail.trim()
+          ? data.adminEmail.trim()
+          : APP_CONFIG.adminEmail,
+        firebase: {
+          ...APP_CONFIG.firebase,
+          ...(data.firebase && typeof data.firebase === 'object' ? data.firebase : {}),
+        },
+        cloudinary: {
+          ...APP_CONFIG.cloudinary,
+          ...(data.cloudinary && typeof data.cloudinary === 'object' ? data.cloudinary : {}),
+        },
+        oneSignal: {
+          ...APP_CONFIG.oneSignal,
+          ...(data.oneSignal && typeof data.oneSignal === 'object' ? data.oneSignal : {}),
+        },
+        defaultAiBot: {
+          ...APP_CONFIG.defaultAiBot,
+          ...(data.defaultAiBot && typeof data.defaultAiBot === 'object' ? data.defaultAiBot : {}),
+        },
+      };
+      if (typeof document !== 'undefined' && runtimeConfig.brandName) {
+        document.title = `${runtimeConfig.brandName} Admin`;
+      }
+      listeners.forEach((fn) => fn(runtimeConfig));
+    } catch {
+      // Graceful fallback to APP_CONFIG defaults when offline
+    }
+    return runtimeConfig;
+  })();
+
+  return publicConfigPromise;
+}

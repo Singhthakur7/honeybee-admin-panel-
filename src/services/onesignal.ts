@@ -1,5 +1,5 @@
 import { push, ref } from 'firebase/database';
-import { APP_CONFIG } from '../config';
+import { getRuntimeConfig } from '../config';
 import { db } from '../firebase';
 
 export interface SendPushParams {
@@ -28,13 +28,15 @@ export interface OneSignalStatus {
 export async function fetchOneSignalStatus(token: string): Promise<OneSignalStatus> {
   const res = await fetch('/api/onesignal/status', {
     credentials: 'include',
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
   });
-  if (!res.ok) {
+  const ct = res.headers.get('content-type') || '';
+  if (!res.ok || !ct.includes('application/json')) {
+    const cfg = getRuntimeConfig();
     return {
       configured: false,
-      appId: APP_CONFIG.oneSignal.appId,
-      channelId: APP_CONFIG.oneSignal.androidChannelId,
+      appId: cfg.oneSignal.appId,
+      channelId: cfg.oneSignal.androidChannelId,
     };
   }
   return (await res.json()) as OneSignalStatus;
@@ -66,16 +68,21 @@ export async function sendOneSignalPush(params: SendPushParams): Promise<SendPus
       }),
     });
 
-    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!res.ok) {
-      errorMsg =
-        typeof data.error === 'string'
-          ? data.error
-          : `Push dispatch failed with status ${res.status}`;
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      errorMsg = 'OneSignal API endpoint not reachable on server';
     } else {
-      ok = true;
-      oneSignalId = typeof data.id === 'string' ? data.id : '';
-      recipients = typeof data.recipients === 'number' ? data.recipients : null;
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) {
+        errorMsg =
+          typeof data.error === 'string'
+            ? data.error
+            : `Push dispatch failed with status ${res.status}`;
+      } else {
+        ok = true;
+        oneSignalId = typeof data.id === 'string' ? data.id : '';
+        recipients = typeof data.recipients === 'number' ? data.recipients : null;
+      }
     }
   } catch (err) {
     errorMsg = err instanceof Error ? err.message : 'Network error sending push notification';
