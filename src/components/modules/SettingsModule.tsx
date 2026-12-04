@@ -1,0 +1,467 @@
+import React, { useEffect, useState } from 'react';
+import { Bot, Code2, Eye, EyeOff, Save, Settings } from 'lucide-react';
+import { useFirebaseData } from '../../context/FirebaseDataContext';
+import { useToast } from '../../context/ToastContext';
+import type { RawJsonTarget } from '../../types/honybee';
+
+interface SettingsModuleProps {
+  onOpenRawJson: (target: RawJsonTarget) => void;
+}
+
+export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
+  const { appConfig, saveAppConfig, saveAiBotConfig } = useFirebaseData();
+  const { toast } = useToast();
+
+  // Global App Config State
+  const [maintenanceMode, setMaintenanceMode] = useState(appConfig.maintenanceMode);
+  const [maintenanceMessage, setMaintenanceMessage] = useState(appConfig.maintenanceMessage);
+  const [welcomeBonusCoins, setWelcomeBonusCoins] = useState(String(appConfig.welcomeBonusCoins));
+  const [referralRewardCoins, setReferralRewardCoins] = useState(
+    String(appConfig.referralRewardCoins)
+  );
+  const [voiceCallCoinsPerMin, setVoiceCallCoinsPerMin] = useState(
+    String(appConfig.voiceCallCoinsPerMin)
+  );
+  const [videoCallCoinsPerMin, setVideoCallCoinsPerMin] = useState(
+    String(appConfig.videoCallCoinsPerMin)
+  );
+  const [minAppVersion, setMinAppVersion] = useState(appConfig.minAppVersion);
+  const [forceUpdate, setForceUpdate] = useState(appConfig.forceUpdate);
+  const [appDownloadUrl, setAppDownloadUrl] = useState(appConfig.appDownloadUrl);
+  const [supportEmail, setSupportEmail] = useState(appConfig.supportEmail);
+  const [supportWhatsapp, setSupportWhatsapp] = useState(appConfig.supportWhatsapp);
+  const [privacyPolicyUrl, setPrivacyPolicyUrl] = useState(appConfig.privacyPolicyUrl);
+  const [savingConfig, setSavingConfig] = useState(false);
+
+  // AI Companion Chatbot Control State (/appConfig/aiBot)
+  const [aiEnabled, setAiEnabled] = useState(appConfig.aiBot.enabled);
+  const [aiAutoGreet, setAiAutoGreet] = useState(appConfig.aiBot.autoGreetOnLogin);
+  const [aiBaseUrl, setAiBaseUrl] = useState(appConfig.aiBot.apiBaseUrl);
+  const [aiApiKey, setAiApiKey] = useState(appConfig.aiBot.apiKey);
+  const [aiModel, setAiModel] = useState(appConfig.aiBot.model);
+  const [showAiKey, setShowAiKey] = useState(false);
+  const [savingAi, setSavingAi] = useState(false);
+
+  useEffect(() => {
+    setMaintenanceMode(appConfig.maintenanceMode);
+    setMaintenanceMessage(appConfig.maintenanceMessage);
+    setWelcomeBonusCoins(String(appConfig.welcomeBonusCoins));
+    setReferralRewardCoins(String(appConfig.referralRewardCoins));
+    setVoiceCallCoinsPerMin(String(appConfig.voiceCallCoinsPerMin));
+    setVideoCallCoinsPerMin(String(appConfig.videoCallCoinsPerMin));
+    setMinAppVersion(appConfig.minAppVersion);
+    setForceUpdate(appConfig.forceUpdate);
+    setAppDownloadUrl(appConfig.appDownloadUrl);
+    setSupportEmail(appConfig.supportEmail);
+    setSupportWhatsapp(appConfig.supportWhatsapp);
+    setPrivacyPolicyUrl(appConfig.privacyPolicyUrl);
+
+    setAiEnabled(appConfig.aiBot.enabled);
+    setAiAutoGreet(appConfig.aiBot.autoGreetOnLogin);
+    setAiBaseUrl(appConfig.aiBot.apiBaseUrl);
+    setAiApiKey(appConfig.aiBot.apiKey);
+    setAiModel(appConfig.aiBot.model);
+  }, [appConfig]);
+
+  const handleSaveConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingConfig(true);
+    try {
+      await saveAppConfig({
+        maintenanceMode,
+        maintenanceMessage: maintenanceMessage.trim(),
+        welcomeBonusCoins: Math.max(0, Math.round(Number(welcomeBonusCoins) || 0)),
+        referralRewardCoins: Math.max(0, Math.round(Number(referralRewardCoins) || 0)),
+        voiceCallCoinsPerMin: Math.max(0, Math.round(Number(voiceCallCoinsPerMin) || 0)),
+        videoCallCoinsPerMin: Math.max(0, Math.round(Number(videoCallCoinsPerMin) || 0)),
+        minAppVersion: minAppVersion.trim() || '1.0.0',
+        forceUpdate,
+        appDownloadUrl: appDownloadUrl.trim(),
+        supportEmail: supportEmail.trim(),
+        supportWhatsapp: supportWhatsapp.trim(),
+        privacyPolicyUrl: privacyPolicyUrl.trim(),
+      });
+      toast('success', 'App settings saved', 'Written cleanly to /appConfig in Firebase.');
+    } catch (err) {
+      toast('error', 'Failed to save config', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleSaveAiConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingAi(true);
+    try {
+      await saveAiBotConfig({
+        enabled: aiEnabled,
+        autoGreetOnLogin: aiAutoGreet,
+        apiBaseUrl: aiBaseUrl.trim() || 'https://api.groq.com/openai/v1/chat/completions',
+        apiKey: aiApiKey.trim(),
+        model: aiModel.trim() || 'llama-3.3-70b-versatile',
+      });
+      toast(
+        'success',
+        'AI Companion config saved',
+        'Updated /appConfig/aiBot in Firebase Realtime Database.'
+      );
+    } catch (err) {
+      toast('error', 'Failed to save AI config', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSavingAi(false);
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
+            App Controls &amp; Global Settings
+          </h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Configure HoneyBee AI Companion settings, live economy rates, version gates, and
+            maintenance controls in <span className="font-mono text-zinc-300">/appConfig</span>.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() =>
+            onOpenRawJson({
+              title: 'Global App Config',
+              path: 'appConfig',
+              data: appConfig.raw,
+            })
+          }
+          className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121216] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:text-amber-400 transition-colors self-start sm:self-auto"
+        >
+          <Code2 className="h-3.5 w-3.5" />
+          Edit /appConfig JSON
+        </button>
+      </div>
+
+      {/* AI Companion Chatbot Control Card (/appConfig/aiBot) */}
+      <form
+        onSubmit={handleSaveAiConfig}
+        className="space-y-5 rounded-2xl border border-purple-500/25 bg-[#121216] p-6"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-white/[0.06] pb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-purple-500/30 bg-purple-500/15 text-purple-300">
+              <Bot className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="font-display text-base font-semibold text-zinc-100">
+                AI Companion Chatbot Control
+              </h3>
+              <p className="text-xs text-zinc-400">
+                Synced in real time with Firebase node{' '}
+                <span className="font-mono text-purple-300">/appConfig/aiBot</span>
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              onOpenRawJson({
+                title: 'AI Companion Config (/appConfig/aiBot)',
+                path: 'appConfig/aiBot',
+                data: appConfig.aiBot,
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-purple-300 self-start sm:self-auto"
+          >
+            <Code2 className="h-3.5 w-3.5" />
+            Raw JSON
+          </button>
+        </div>
+
+        {/* Toggle switches */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-[#09090B] px-4 py-3 cursor-pointer">
+            <div>
+              <p className="text-sm font-medium text-zinc-100">Enable AI Companion</p>
+              <p className="text-xs text-zinc-500">Allow AI companion replies inside HoneyBee</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={aiEnabled}
+              onClick={() => setAiEnabled((v) => !v)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                aiEnabled ? 'bg-purple-500' : 'bg-zinc-700'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  aiEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </label>
+
+          <label className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-[#09090B] px-4 py-3 cursor-pointer">
+            <div>
+              <p className="text-sm font-medium text-zinc-100">Auto-Greet on Login / Mood Select</p>
+              <p className="text-xs text-zinc-500">Send instant first welcome message automatically</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={aiAutoGreet}
+              onClick={() => setAiAutoGreet((v) => !v)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                aiAutoGreet ? 'bg-purple-500' : 'bg-zinc-700'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  aiAutoGreet ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-xs text-zinc-400">API Base URL</label>
+            <input
+              type="url"
+              required
+              value={aiBaseUrl}
+              onChange={(e) => setAiBaseUrl(e.target.value)}
+              placeholder="https://api.groq.com/openai/v1/chat/completions"
+              className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs text-zinc-400">Model Identifier</label>
+            <input
+              type="text"
+              required
+              value={aiModel}
+              onChange={(e) => setAiModel(e.target.value)}
+              placeholder="llama-3.3-70b-versatile"
+              className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500/60 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs text-zinc-400">
+            Provider API Key (stored in /appConfig/aiBot/apiKey)
+          </label>
+          <div className="relative">
+            <input
+              type={showAiKey ? 'text' : 'password'}
+              value={aiApiKey}
+              onChange={(e) => setAiApiKey(e.target.value)}
+              placeholder="Paste Groq / OpenAI-compatible API key to save to Firebase"
+              className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] py-2.5 pl-3.5 pr-11 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500/60 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowAiKey((v) => !v)}
+              aria-label={showAiKey ? 'Hide API key' : 'Show API key'}
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-500 hover:text-zinc-200"
+            >
+              {showAiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-1">
+          <button
+            type="submit"
+            disabled={savingAi}
+            className="inline-flex items-center gap-2 rounded-xl bg-purple-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-purple-400 transition-colors disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" />
+            {savingAi ? 'Saving AI Config...' : 'Save AI Config'}
+          </button>
+        </div>
+      </form>
+
+      {/* Main /appConfig Form */}
+      <form
+        onSubmit={handleSaveConfig}
+        className="space-y-6 rounded-2xl border border-white/[0.08] bg-[#121216] p-6"
+      >
+        {/* Maintenance Controls */}
+        <div className="space-y-4 border-b border-white/[0.06] pb-6">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <Settings className="h-4 w-4 text-amber-400" />
+              <h3 className="font-display text-base font-semibold text-zinc-100">
+                Maintenance Mode
+              </h3>
+            </div>
+            <label className="inline-flex items-center gap-2.5 text-sm font-medium text-zinc-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={maintenanceMode}
+                onChange={(e) => setMaintenanceMode(e.target.checked)}
+                className="h-4 w-4 rounded border-white/20 bg-[#09090B] accent-amber-500"
+              />
+              {maintenanceMode ? 'Maintenance Active' : 'App Live'}
+            </label>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs text-zinc-400">Maintenance Message</label>
+            <input
+              type="text"
+              value={maintenanceMessage}
+              onChange={(e) => setMaintenanceMessage(e.target.value)}
+              className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-100 focus:border-amber-500/60 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Coin Economy & Call Rates */}
+        <div className="space-y-4 border-b border-white/[0.06] pb-6">
+          <h3 className="font-display text-base font-semibold text-zinc-100">
+            Coin Rewards &amp; Call Rates
+          </h3>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className="mb-1.5 block text-xs text-zinc-400">Welcome Bonus Coins</label>
+              <input
+                type="number"
+                min={0}
+                value={welcomeBonusCoins}
+                onChange={(e) => setWelcomeBonusCoins(e.target.value)}
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-zinc-100 focus:border-amber-500/60 focus:outline-none tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs text-zinc-400">Referral Reward Coins</label>
+              <input
+                type="number"
+                min={0}
+                value={referralRewardCoins}
+                onChange={(e) => setReferralRewardCoins(e.target.value)}
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-zinc-100 focus:border-amber-500/60 focus:outline-none tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs text-zinc-400">Voice Call Coins / Min</label>
+              <input
+                type="number"
+                min={0}
+                value={voiceCallCoinsPerMin}
+                onChange={(e) => setVoiceCallCoinsPerMin(e.target.value)}
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-zinc-100 focus:border-amber-500/60 focus:outline-none tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs text-zinc-400">Video Call Coins / Min</label>
+              <input
+                type="number"
+                min={0}
+                value={videoCallCoinsPerMin}
+                onChange={(e) => setVideoCallCoinsPerMin(e.target.value)}
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-zinc-100 focus:border-amber-500/60 focus:outline-none tabular-nums"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* App Version & Force Update */}
+        <div className="space-y-4 border-b border-white/[0.06] pb-6">
+          <div className="flex items-center justify-between gap-4">
+            <h3 className="font-display text-base font-semibold text-zinc-100">
+              App Version &amp; Update Gate
+            </h3>
+            <label className="inline-flex items-center gap-2.5 text-sm font-medium text-zinc-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={forceUpdate}
+                onChange={(e) => setForceUpdate(e.target.checked)}
+                className="h-4 w-4 rounded border-white/20 bg-[#09090B] accent-amber-500"
+              />
+              Force Update Required
+            </label>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs text-zinc-400">Minimum App Version</label>
+              <input
+                type="text"
+                value={minAppVersion}
+                onChange={(e) => setMinAppVersion(e.target.value)}
+                placeholder="1.0.0"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-zinc-100 focus:border-amber-500/60 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs text-zinc-400">
+                Play Store / APK Download Link
+              </label>
+              <input
+                type="url"
+                value={appDownloadUrl}
+                onChange={(e) => setAppDownloadUrl(e.target.value)}
+                placeholder="https://play.google.com/store/apps/details?id=com.honybee"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Support & Legal */}
+        <div className="space-y-4">
+          <h3 className="font-display text-base font-semibold text-zinc-100">
+            Support &amp; Privacy Links
+          </h3>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div>
+              <label className="mb-1.5 block text-xs text-zinc-400">Support Contact Email</label>
+              <input
+                type="email"
+                value={supportEmail}
+                onChange={(e) => setSupportEmail(e.target.value)}
+                placeholder="support@honeybee.com"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-100 focus:border-amber-500/60 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs text-zinc-400">Support WhatsApp Number</label>
+              <input
+                type="text"
+                value={supportWhatsapp}
+                onChange={(e) => setSupportWhatsapp(e.target.value)}
+                placeholder="+91 98765 43210"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-zinc-100 focus:border-amber-500/60 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs text-zinc-400">Privacy Policy URL</label>
+              <input
+                type="url"
+                value={privacyPolicyUrl}
+                onChange={(e) => setPrivacyPolicyUrl(e.target.value)}
+                placeholder="https://honeybee.com/privacy"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-100 focus:border-amber-500/60 focus:outline-none"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-2">
+          <button
+            type="submit"
+            disabled={savingConfig}
+            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-amber-400 transition-colors disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" />
+            {savingConfig ? 'Saving to Firebase...' : 'Save Global Settings'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
