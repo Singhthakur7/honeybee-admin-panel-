@@ -15,6 +15,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
 import type { RawJsonTarget } from '../../types/honybee';
+import { extractErrorMessage, toSafeErrorMessage } from '../../utils/apiError';
 
 interface EnvVarStatus {
   name: string;
@@ -87,13 +88,16 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
         },
       });
       const ct = res.headers.get('content-type') || '';
-      if (!res.ok || !ct.includes('application/json')) {
+      if (!ct.includes('application/json')) {
         throw new Error('Environment status endpoint is not reachable on server.');
       }
-      const data = (await res.json()) as EnvStatusResponse;
-      setEnvStatus(data);
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(extractErrorMessage(data, res.status));
+      }
+      setEnvStatus(data as EnvStatusResponse);
     } catch (err) {
-      setEnvError(err instanceof Error ? err.message : 'Unable to check server environment.');
+      setEnvError(toSafeErrorMessage(err, 'Unable to check server environment.'));
     } finally {
       setEnvLoading(false);
     }

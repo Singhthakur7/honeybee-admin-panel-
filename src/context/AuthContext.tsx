@@ -5,6 +5,7 @@ import {
   subscribeRuntimeConfig,
   type RuntimeAppConfig,
 } from '../config';
+import { extractErrorMessage } from '../utils/apiError';
 
 interface AdminProfile {
   email: string;
@@ -82,36 +83,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const contentType = res.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) {
-      throw new Error('Login API endpoint not reachable on server');
-    }
+    const isJson = contentType.includes('application/json');
 
-    const data = (await res.json().catch(() => null)) as {
-      ok?: boolean;
-      token?: string;
-      email?: string;
-      admin?: AdminProfile;
-      error?: string;
-    } | null;
-
-    if (!data) {
-      throw new Error('Login API endpoint not reachable on server');
+    let parsedBody: any = null;
+    if (isJson) {
+      parsedBody = await res.json().catch(() => null);
+    } else {
+      const rawText = await res.text().catch(() => '');
+      const trimmed = rawText.trim();
+      if (
+        !trimmed ||
+        trimmed.startsWith('<!doctype') ||
+        trimmed.startsWith('<!DOCTYPE') ||
+        trimmed.startsWith('<html')
+      ) {
+        throw new Error('Login API endpoint not reachable on server');
+      }
+      parsedBody = trimmed;
     }
 
     if (!res.ok) {
-      throw new Error(data.error || `Sign in failed (${res.status}).`);
+      throw new Error(extractErrorMessage(parsedBody, res.status));
     }
 
-    if (!data.token) {
+    if (!parsedBody || typeof parsedBody !== 'object' || !parsedBody.token) {
       throw new Error('Login API endpoint returned an incomplete response.');
     }
 
-    const resolvedAdmin: AdminProfile = data.admin ?? {
-      email: data.email || email.trim().toLowerCase(),
+    const resolvedAdmin: AdminProfile = parsedBody.admin ?? {
+      email: parsedBody.email || email.trim().toLowerCase(),
       role: 'admin',
     };
 
-    setToken(data.token);
+    setToken(parsedBody.token);
     setAdmin(resolvedAdmin);
   };
 

@@ -1,6 +1,7 @@
 import { push, ref } from 'firebase/database';
 import { getRuntimeConfig } from '../config';
 import { db } from '../firebase';
+import { extractErrorMessage, toSafeErrorMessage } from '../utils/apiError';
 
 export interface SendPushParams {
   token: string;
@@ -56,6 +57,7 @@ export async function sendOneSignalPush(params: SendPushParams): Promise<SendPus
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
+        Accept: 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
         Authorization: `Bearer ${token}`,
       },
@@ -70,22 +72,24 @@ export async function sendOneSignalPush(params: SendPushParams): Promise<SendPus
 
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('application/json')) {
-      errorMsg = 'OneSignal API endpoint not reachable on server';
+      const rawText = await res.text().catch(() => '');
+      const trimmed = rawText.trim();
+      errorMsg =
+        !trimmed || trimmed.startsWith('<!') || trimmed.startsWith('<html')
+          ? 'OneSignal API endpoint not reachable on server'
+          : extractErrorMessage(trimmed, res.status);
     } else {
-      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       if (!res.ok) {
-        errorMsg =
-          typeof data.error === 'string'
-            ? data.error
-            : `Push dispatch failed with status ${res.status}`;
+        errorMsg = extractErrorMessage(data, res.status);
       } else {
         ok = true;
-        oneSignalId = typeof data.id === 'string' ? data.id : '';
-        recipients = typeof data.recipients === 'number' ? data.recipients : null;
+        oneSignalId = typeof data?.id === 'string' ? data.id : '';
+        recipients = typeof data?.recipients === 'number' ? data.recipients : null;
       }
     }
   } catch (err) {
-    errorMsg = err instanceof Error ? err.message : 'Network error sending push notification';
+    errorMsg = toSafeErrorMessage(err, 'Network error sending push notification');
   }
 
   // Record every dispatch in /adminNotifications in Firebase RTDB

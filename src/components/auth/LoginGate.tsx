@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { toSafeErrorMessage } from '../../utils/apiError';
 import { BrandMark } from '../ui/BrandMark';
 
 export function LoginGate() {
@@ -26,7 +27,7 @@ export function LoginGate() {
     try {
       await login(email.trim(), password.trim(), remember);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign in failed.');
+      setError(toSafeErrorMessage(err, 'Sign in failed.'));
     } finally {
       setSubmitting(false);
     }

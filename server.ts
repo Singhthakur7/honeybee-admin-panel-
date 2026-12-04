@@ -3,15 +3,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express, { type Request, type Response } from 'express';
-import {
-  handleEnvStatus,
-  handleLogin,
-  handleLogout,
-  handleMe,
-  handleOneSignalSend,
-  handleOneSignalStatus,
-  handlePublicConfig,
-} from './api/_lib/serverCore';
+import healthHandler from './api/health';
+import publicConfigHandler from './api/public-config';
+import envStatusHandler from './api/env-status';
+import loginHandler from './api/auth/login';
+import meHandler from './api/auth/me';
+import logoutHandler from './api/auth/logout';
+import oneSignalStatusHandler from './api/onesignal/status';
+import oneSignalSendHandler from './api/onesignal/send';
 
 dotenv.config();
 
@@ -27,19 +26,32 @@ async function startServer() {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb' }));
 
-  // Unified API routes shared 1:1 with Vercel Serverless Functions in /api/
-  app.get('/api/public-config', (req: Request, res: Response) => handlePublicConfig(req, res));
-  app.get('/api/env-status', (req: Request, res: Response) => handleEnvStatus(req, res));
+  // Mount the exact same self-contained Vercel Serverless Functions for local/preview parity
+  app.get('/api/health', async (req: Request, res: Response) => {
+    await healthHandler(req, res);
+  });
+  app.get('/api/public-config', async (req: Request, res: Response) => {
+    await publicConfigHandler(req, res);
+  });
+  app.get('/api/env-status', async (req: Request, res: Response) => {
+    await envStatusHandler(req, res);
+  });
 
-  app.post('/api/auth/login', (req: Request, res: Response) => handleLogin(req, res));
-  app.get('/api/auth/me', (req: Request, res: Response) => handleMe(req, res));
-  app.post('/api/auth/logout', (req: Request, res: Response) => handleLogout(req, res));
+  app.post('/api/auth/login', async (req: Request, res: Response) => {
+    await loginHandler(req, res);
+  });
+  app.get('/api/auth/me', async (req: Request, res: Response) => {
+    await meHandler(req, res);
+  });
+  app.post('/api/auth/logout', async (req: Request, res: Response) => {
+    await logoutHandler(req, res);
+  });
 
-  app.get('/api/onesignal/status', (req: Request, res: Response) =>
-    handleOneSignalStatus(req, res)
-  );
+  app.get('/api/onesignal/status', async (req: Request, res: Response) => {
+    await oneSignalStatusHandler(req, res);
+  });
   app.post('/api/onesignal/send', async (req: Request, res: Response) => {
-    await handleOneSignalSend(req, res);
+    await oneSignalSendHandler(req, res);
   });
 
   if (!IS_PRODUCTION) {
