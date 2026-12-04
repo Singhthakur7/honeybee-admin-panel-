@@ -2,8 +2,12 @@ import crypto from 'node:crypto';
 
 const SESSION_COOKIE_NAME = 'honeybee_admin_session';
 const DEFAULT_ONESIGNAL_APP_ID = 'c7217cb5-4cd0-4385-b420-08a3c8eaf73a';
-const DEFAULT_ANDROID_CHANNEL_ID = 'honybee_messages_high';
 const ONESIGNAL_ENDPOINT = 'https://api.onesignal.com/notifications';
+const BROADCAST_SEGMENTS = [
+  'Total Subscriptions',
+  'Subscribed Users',
+  'Active Subscriptions',
+] as const;
 
 function getEnv(key: string, fallback = ''): string {
   const raw = process.env[key];
@@ -96,7 +100,9 @@ function isValidHttpsUrl(raw: string): boolean {
   }
 }
 
-function authenticatePostRequest(req: any): { ok: true } | { ok: false; status: number; error: string } {
+function authenticatePostRequest(
+  req: any
+): { ok: true } | { ok: false; status: number; error: string } {
   const headers = req?.headers || {};
   const authHeader =
     typeof headers.authorization === 'string'
@@ -167,26 +173,78 @@ function authenticatePostRequest(req: any): { ok: true } | { ok: false; status: 
   }
 }
 
+function serializeErrors(errors: unknown): string {
+  if (!errors) return '';
+  if (typeof errors === 'string') return errors.trim();
+  if (Array.isArray(errors)) {
+    return errors
+      .map((item) => (typeof item === 'string' ? item : JSON.stringify(item)))
+      .filter(Boolean)
+      .join('; ');
+  }
+  if (typeof errors === 'object') {
+    return Object.entries(errors as Record<string, unknown>)
+      .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`)
+      .join('; ');
+  }
+  return String(errors);
+}
+
+function hasOneSignalErrors(data: Record<string, any> | null): boolean {
+  if (!data || !data.errors) return false;
+  if (Array.isArray(data.errors)) return data.errors.length > 0;
+  if (typeof data.errors === 'string') return data.errors.trim().length > 0;
+  if (typeof data.errors === 'object') return Object.keys(data.errors).length > 0;
+  return Boolean(data.errors);
+}
+
+function shouldRetrySegment(status: number, data: Record<string, any> | null): boolean {
+  // Never retry auth/permission errors
+  if (status === 401 || status === 403) return false;
+  const errText = serializeErrors(data?.errors).toLowerCase();
+  if (errText.includes('segment')) return true;
+  if (errText.includes('not subscribed') || errText.includes('no subscribed')) return true;
+  if (data && typeof data.recipients === 'number' && data.recipients === 0) return true;
+  if (status >= 200 && status < 300 && !data?.id && hasOneSignalErrors(data)) return true;
+  return false;
+}
+
+async function dispatchToOneSignal(
+  apiKey: string,
+  payload: Record<string, unknown>
+): Promise<{ response: Response; data: Record<string, any> }> {
+  const response = await fetch(ONESIGNAL_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      Authorization: `Key ${apiKey}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json().catch(() => ({}))) as Record<string, any>;
+  return { response, data };
+}
+
 export default async function handler(req: any, res: any) {
   try {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
 
     if (String(req?.method || 'POST').toUpperCase() !== 'POST') {
-      return res.status(405).json({ error: 'Method not allowed' });
+      return res.status(405).json({ ok: false, error: 'Method not allowed' });
     }
 
     const auth = authenticatePostRequest(req);
     if (!auth.ok) {
-      return res.status(auth.status).json({ error: auth.error });
+      return res.status(auth.status).json({ ok: false, error: auth.error });
     }
 
     const apiKey = getEnv('ONESIGNAL_REST_API_KEY', '');
     const appId = getEnv('ONESIGNAL_APP_ID', DEFAULT_ONESIGNAL_APP_ID);
-    const channelId = getEnv('ONESIGNAL_ANDROID_CHANNEL_ID', DEFAULT_ANDROID_CHANNEL_ID);
 
     if (!apiKey) {
       return res.status(500).json({
+        ok: false,
         error: 'ONESIGNAL_REST_API_KEY is missing in Vercel Environment Variables.',
       });
     }
@@ -194,73 +252,135 @@ export default async function handler(req: any, res: any) {
     const body = parseBody(req);
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     const message = typeof body.message === 'string' ? body.message.trim() : '';
-    const targetType = body.targetType === 'user' ? 'user' : 'all';
-    const targetUid = typeof body.targetUid === 'string' ? body.targetUid.trim() : '';
+    const rawTargetMode = body.targetMode ?? body.targetType;
+    const targetMode = rawTargetMode === 'user' ? 'user' : 'all';
+    const rawUserId = body.targetUserId ?? body.targetUid;
+    const targetUserId = typeof rawUserId === 'string' ? rawUserId.trim() : '';
     const imageUrl = typeof body.imageUrl === 'string' ? body.imageUrl.trim() : '';
+    const androidChannelId =
+      typeof body.androidChannelId === 'string' ? body.androidChannelId.trim() : '';
 
     if (!title || title.length > 120) {
-      return res.status(400).json({ error: 'Notification title is required (max 120 chars).' });
+      return res
+        .status(400)
+        .json({ ok: false, error: 'Notification title is required (max 120 chars).' });
     }
     if (!message || message.length > 500) {
-      return res.status(400).json({ error: 'Notification message is required (max 500 chars).' });
+      return res
+        .status(400)
+        .json({ ok: false, error: 'Notification message is required (max 500 chars).' });
     }
-    if (targetType === 'user' && (!targetUid || targetUid.length > 128)) {
-      return res.status(400).json({ error: 'A valid target user UID is required.' });
+    if (targetMode === 'user' && (!targetUserId || targetUserId.length > 128)) {
+      return res.status(400).json({ ok: false, error: 'A valid target user ID is required.' });
     }
     if (imageUrl && !isValidHttpsUrl(imageUrl)) {
       return res
         .status(400)
-        .json({ error: 'Rich notification image must be a valid public HTTPS URL.' });
+        .json({ ok: false, error: 'Rich notification image must be a valid public HTTPS URL.' });
+    }
+    if (androidChannelId.length > 128) {
+      return res.status(400).json({ ok: false, error: 'Android Channel ID is too long.' });
     }
 
-    const payload: Record<string, unknown> = {
+    const basePayload: Record<string, unknown> = {
       app_id: appId,
-      existing_android_channel_id: channelId,
+      target_channel: 'push',
       headings: { en: title },
       contents: { en: message },
+      priority: 10,
     };
 
-    if (targetType === 'all') {
-      payload.included_segments = ['Subscribed Users'];
-    } else {
-      payload.include_aliases = { external_id: [targetUid] };
-      payload.target_channel = 'push';
-    }
-
     if (imageUrl) {
-      payload.big_picture = imageUrl;
-      payload.chrome_web_image = imageUrl;
+      basePayload.big_picture = imageUrl;
+      basePayload.chrome_web_image = imageUrl;
     }
 
-    const osResponse = await fetch(ONESIGNAL_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        Authorization: `Key ${apiKey}`,
-        'Content-Type': 'application/json; charset=utf-8',
-      },
-      body: JSON.stringify(payload),
-    });
+    // Only attach existing_android_channel_id if explicitly provided by admin
+    if (androidChannelId) {
+      basePayload.existing_android_channel_id = androidChannelId;
+    }
 
-    const data = (await osResponse.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!osResponse.ok) {
-      return res.status(osResponse.status).json({
-        error:
-          (Array.isArray(data.errors) ? data.errors.join(', ') : null) ||
-          (typeof data.error === 'string' ? data.error : null) ||
-          `OneSignal returned status ${osResponse.status}`,
-        details: data,
+    let finalResponse: Response;
+    let finalData: Record<string, any>;
+    let segmentUsed: string | null = null;
+
+    if (targetMode === 'user') {
+      const result = await dispatchToOneSignal(apiKey, {
+        ...basePayload,
+        include_aliases: { external_id: [targetUserId] },
+        target_channel: 'push',
       });
+      finalResponse = result.response;
+      finalData = result.data;
+    } else {
+      // Try Total Subscriptions first; retry Subscribed Users then Active Subscriptions on segment/0-recipient errors
+      let lastRes: Response | null = null;
+      let lastData: Record<string, any> = {};
+      let chosenSegment: string = BROADCAST_SEGMENTS[0];
+
+      for (let i = 0; i < BROADCAST_SEGMENTS.length; i++) {
+        const seg = BROADCAST_SEGMENTS[i];
+        chosenSegment = seg;
+        const result = await dispatchToOneSignal(apiKey, {
+          ...basePayload,
+          included_segments: [seg],
+        });
+        lastRes = result.response;
+        lastData = result.data;
+
+        const hasErr = hasOneSignalErrors(lastData);
+        const zeroRecipients =
+          typeof lastData?.recipients === 'number' && lastData.recipients === 0;
+
+        if (lastRes.ok && !hasErr && !zeroRecipients) {
+          break;
+        }
+        if (i < BROADCAST_SEGMENTS.length - 1 && shouldRetrySegment(lastRes.status, lastData)) {
+          continue;
+        }
+        break;
+      }
+
+      finalResponse = lastRes!;
+      finalData = lastData;
+      segmentUsed = chosenSegment;
     }
 
-    return res.status(200).json({
-      ok: true,
-      id: data.id || null,
-      recipients: typeof data.recipients === 'number' ? data.recipients : null,
-      raw: data,
+    const errorsField = hasOneSignalErrors(finalData) ? finalData.errors : null;
+    const warningsField = finalData?.warnings || null;
+    const notificationId =
+      typeof finalData?.id === 'string' && finalData.id.trim() ? finalData.id.trim() : null;
+    const recipients =
+      typeof finalData?.recipients === 'number' ? finalData.recipients : null;
+
+    const hasFatalError =
+      !finalResponse.ok ||
+      Boolean(errorsField) ||
+      recipients === 0 ||
+      (!notificationId && recipients === null);
+
+    const errorSummary =
+      serializeErrors(errorsField) ||
+      (typeof finalData?.message === 'string' ? finalData.message : '') ||
+      (recipients === 0 ? 'OneSignal reported 0 recipients (no subscribed devices matched).' : '') ||
+      (!finalResponse.ok ? `OneSignal returned HTTP ${finalResponse.status}` : '');
+
+    return res.status(finalResponse.ok ? 200 : finalResponse.status).json({
+      ok: finalResponse.ok && !hasFatalError,
+      status: finalResponse.status,
+      notificationId,
+      recipients,
+      segmentUsed,
+      errors: errorsField,
+      warnings: warningsField,
+      error: hasFatalError ? errorSummary || 'Push delivery was rejected by OneSignal.' : null,
+      raw: finalData,
     });
   } catch (err: any) {
     return res.status(500).json({
-      error: typeof err?.message === 'string' && err.message ? err.message : 'Unexpected server error',
+      ok: false,
+      error:
+        typeof err?.message === 'string' && err.message ? err.message : 'Unexpected server error',
     });
   }
 }

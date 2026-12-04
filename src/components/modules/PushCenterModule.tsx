@@ -1,16 +1,51 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Info, Send, Trash2, Upload, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Info,
+  Radio,
+  RefreshCw,
+  Send,
+  Trash2,
+  Upload,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
 import { uploadImageToCloudinary } from '../../services/cloudinary';
 import {
+  checkOneSignalLiveStatus,
   fetchOneSignalStatus,
   sendOneSignalPush,
+  type OneSignalLiveStatus,
   type OneSignalStatus,
+  type SendPushResult,
 } from '../../services/onesignal';
 import { formatTimestamp } from '../../utils/adapters';
+import { toSafeErrorMessage } from '../../utils/apiError';
 import { BrandMark } from '../ui/BrandMark';
+
+function formatDetailValue(val: unknown): string {
+  if (!val) return '';
+  if (typeof val === 'string') return val.trim();
+  if (Array.isArray(val)) {
+    return val
+      .map((item) => (typeof item === 'string' ? item : JSON.stringify(item)))
+      .filter(Boolean)
+      .join(' · ');
+  }
+  if (typeof val === 'object') {
+    return Object.entries(val as Record<string, unknown>)
+      .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`)
+      .join(' · ');
+  }
+  return String(val);
+}
 
 export function PushCenterModule() {
   const { token } = useAuth();
@@ -20,18 +55,39 @@ export function PushCenterModule() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [osStatus, setOsStatus] = useState<OneSignalStatus | null>(null);
+  const [liveStatus, setLiveStatus] = useState<OneSignalLiveStatus | null>(null);
+  const [checkingLive, setCheckingLive] = useState(false);
+
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [targetType, setTargetType] = useState<'all' | 'user'>('all');
   const [targetUid, setTargetUid] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [androidChannelId, setAndroidChannelId] = useState('');
+
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [lastResult, setLastResult] = useState<SendPushResult | null>(null);
 
   useEffect(() => {
     if (!token) return;
     void fetchOneSignalStatus(token).then(setOsStatus).catch(() => {});
   }, [token]);
+
+  const handleCheckConnection = async () => {
+    if (!token) return;
+    setCheckingLive(true);
+    try {
+      const status = await checkOneSignalLiveStatus(token);
+      setLiveStatus(status);
+      if (!status.ok && status.error) {
+        toast('error', 'OneSignal connection check failed', status.error);
+      }
+    } finally {
+      setCheckingLive(false);
+    }
+  };
 
   const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -43,7 +99,7 @@ export function PushCenterModule() {
       setImageUrl(res.secureUrl);
       toast('success', 'Rich push image uploaded', 'Attached as big_picture.');
     } catch (err) {
-      toast('error', 'Image upload failed', err instanceof Error ? err.message : undefined);
+      toast('error', 'Image upload failed', toSafeErrorMessage(err, 'Unable to upload image.'));
     } finally {
       setUploading(false);
     }
@@ -70,6 +126,7 @@ export function PushCenterModule() {
           : targetUid;
 
     setSending(true);
+    setLastResult(null);
     try {
       const res = await sendOneSignalPush({
         token,
@@ -79,38 +136,149 @@ export function PushCenterModule() {
         targetUid: targetType === 'user' ? targetUid : undefined,
         targetLabel,
         imageUrl: imageUrl || undefined,
+        androidChannelId: androidChannelId.trim() || undefined,
       });
-      toast(
-        'success',
-        'Push notification dispatched',
-        res.recipients !== null
-          ? `Delivered to ${res.recipients} recipient(s) · OneSignal ID ${res.oneSignalId || 'ok'}`
-          : 'Sent via OneSignal and logged in /adminNotifications.'
-      );
-      setTitle('');
-      setMessage('');
-      setImageUrl('');
+
+      setLastResult(res);
+
+      const errText = formatDetailValue(res.errors) || res.errorMessage;
+      const isTrulyDelivered = res.ok && !errText && res.recipients !== 0;
+
+      if (isTrulyDelivered) {
+        toast(
+          'success',
+          'Push notification delivered',
+          res.recipients !== null
+            ? `${res.recipients} recipient(s) · ID ${res.notificationId || 'confirmed'}`
+            : `Accepted by OneSignal · ID ${res.notificationId || 'confirmed'}`
+        );
+        setTitle('');
+        setMessage('');
+        setImageUrl('');
+      } else {
+        toast(
+          'error',
+          'Push was not delivered',
+          errText || 'OneSignal returned 0 recipients or rejected the request.'
+        );
+      }
     } catch (err) {
-      toast('error', 'Push delivery failed', err instanceof Error ? err.message : undefined);
+      const msg = toSafeErrorMessage(err, 'Unexpected error dispatching push notification.');
+      setLastResult({
+        ok: false,
+        status: 0,
+        notificationId: null,
+        recipients: null,
+        segmentUsed: null,
+        errors: msg,
+        warnings: null,
+        errorMessage: msg,
+      });
+      toast('error', 'Push delivery failed', msg);
     } finally {
       setSending(false);
     }
   };
 
+  const resultErrorsText = lastResult
+    ? formatDetailValue(lastResult.errors) || lastResult.errorMessage || ''
+    : '';
+  const resultWarningsText = lastResult ? formatDetailValue(lastResult.warnings) : '';
+  const resultDelivered = Boolean(
+    lastResult && lastResult.ok && !resultErrorsText && lastResult.recipients !== 0
+  );
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-          OneSignal Push Notification Center
-        </h2>
-        <p className="mt-1 text-sm text-zinc-400">
-          Compose broadcast or targeted 1-on-1 push notifications for Android channel{' '}
-          <span className="font-mono text-zinc-300">honybee_messages_high</span>. All dispatches are
-          logged to <span className="font-mono text-zinc-300">/adminNotifications</span>.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
+            OneSignal Push Notification Center
+          </h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Compose broadcast or targeted 1-on-1 push notifications via OneSignal. All dispatch
+            attempts are logged to <span className="font-mono text-zinc-300">/adminNotifications</span>.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleCheckConnection()}
+          disabled={checkingLive}
+          className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/[0.1] bg-[#121216] px-4 py-2.5 text-xs font-medium text-zinc-200 hover:border-amber-500/40 hover:text-amber-300 transition-colors disabled:opacity-50"
+        >
+          {checkingLive ? (
+            <RefreshCw className="h-3.5 w-3.5 animate-spin text-amber-400" />
+          ) : (
+            <Radio className="h-3.5 w-3.5 text-amber-400" />
+          )}
+          {checkingLive ? 'Checking OneSignal...' : 'Check OneSignal Connection'}
+        </button>
       </div>
 
-      {osStatus && !osStatus.configured && (
+      {/* Live OneSignal Connection Diagnostic Bar */}
+      {liveStatus && (
+        <div
+          className={`rounded-2xl border px-4 py-3.5 text-xs ${
+            liveStatus.ok
+              ? 'border-emerald-500/25 bg-emerald-500/[0.06] text-zinc-200'
+              : 'border-rose-500/30 bg-rose-500/[0.08] text-rose-200'
+          }`}
+        >
+          {liveStatus.ok ? (
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                <span className="font-semibold text-zinc-100">
+                  {liveStatus.appName || 'OneSignal App Connected'}
+                </span>
+                {liveStatus.appId && (
+                  <span className="font-mono text-[11px] text-zinc-500">({liveStatus.appId})</span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-5">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-zinc-400">Subscribed / Messageable Devices:</span>
+                  <span className="font-mono font-semibold text-zinc-100 tabular-nums">
+                    {liveStatus.messageable_players !== null
+                      ? liveStatus.messageable_players.toLocaleString()
+                      : '—'}
+                  </span>
+                  {liveStatus.players !== null && (
+                    <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
+                      / {liveStatus.players.toLocaleString()} total
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-zinc-400">Android FCM Connected:</span>
+                  <span
+                    className={`font-semibold ${
+                      liveStatus.gcm_configured ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {liveStatus.gcm_configured ? 'Yes' : 'No'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-start gap-2.5">
+              <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <div className="min-w-0">
+                <p className="font-semibold text-rose-200">OneSignal Connection Issue</p>
+                <p className="mt-0.5 text-rose-300/90 leading-relaxed break-words">
+                  {liveStatus.error || 'Could not retrieve OneSignal app details.'}
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {osStatus && !osStatus.configured && !liveStatus && (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3.5 text-xs text-amber-200">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
           <p className="leading-relaxed">
@@ -127,7 +295,7 @@ export function PushCenterModule() {
           onSubmit={handleSend}
           className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121216] p-6 xl:col-span-7"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="font-display text-base font-semibold text-zinc-100">
               Compose Notification
             </h3>
@@ -251,7 +419,44 @@ export function PushCenterModule() {
             )}
           </div>
 
-          <div className="flex items-center justify-end pt-2">
+          {/* Collapsible Advanced Android Channel ID (Empty by default) */}
+          <div className="rounded-xl border border-white/[0.06] bg-[#09090B]/70">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors"
+            >
+              <span className="flex items-center gap-1.5">
+                {showAdvanced ? (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5" />
+                )}
+                Advanced: Android Channel ID (optional)
+              </span>
+              <span className="font-mono text-[11px] text-zinc-500">
+                {androidChannelId.trim() ? androidChannelId.trim() : 'Default channel'}
+              </span>
+            </button>
+            {showAdvanced && (
+              <div className="border-t border-white/[0.06] px-3.5 pb-3.5 pt-3">
+                <input
+                  type="text"
+                  maxLength={128}
+                  value={androidChannelId}
+                  onChange={(e) => setAndroidChannelId(e.target.value)}
+                  placeholder="Leave blank to use Android default sound/heads-up channel"
+                  className="w-full rounded-lg border border-white/[0.08] bg-[#121216] px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
+                />
+                <p className="mt-1.5 text-[11px] text-zinc-500 leading-relaxed">
+                  Leave empty unless you created an exact matching channel ID in the Android app —
+                  specifying an unregistered channel ID causes Android 8+ devices to drop the push.
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end pt-1">
             <button
               type="submit"
               disabled={sending || uploading}
@@ -261,6 +466,61 @@ export function PushCenterModule() {
               {sending ? 'Dispatching...' : 'Send Push Notification'}
             </button>
           </div>
+
+          {/* Real OneSignal Dispatch Result Card */}
+          {lastResult && (
+            <div
+              className={`rounded-xl border p-4 text-xs ${
+                resultDelivered
+                  ? 'border-emerald-500/30 bg-emerald-500/[0.08] text-emerald-100'
+                  : 'border-rose-500/30 bg-rose-500/[0.08] text-rose-100'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  {resultDelivered ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                  ) : (
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                  )}
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-semibold">
+                      {resultDelivered
+                        ? 'Accepted by OneSignal'
+                        : 'OneSignal Delivery Failed / Not Subscribed'}
+                    </p>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-zinc-300">
+                      <span>HTTP: {lastResult.status || '—'}</span>
+                      <span>ID: {lastResult.notificationId || 'none'}</span>
+                      <span>
+                        Recipients:{' '}
+                        {lastResult.recipients !== null ? lastResult.recipients : 'not reported'}
+                      </span>
+                      {lastResult.segmentUsed && <span>Segment: {lastResult.segmentUsed}</span>}
+                    </div>
+                    {resultErrorsText && (
+                      <p className="mt-1.5 rounded-lg bg-black/30 px-2.5 py-2 font-mono text-[11px] text-rose-200 break-words">
+                        Error: {resultErrorsText}
+                      </p>
+                    )}
+                    {resultWarningsText && (
+                      <p className="mt-1 rounded-lg bg-amber-500/10 px-2.5 py-1.5 font-mono text-[11px] text-amber-200 break-words">
+                        Warning: {resultWarningsText}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLastResult(null)}
+                  aria-label="Dismiss result"
+                  className="rounded-lg p-1 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
         </form>
 
         {/* Live Android Mobile Push Preview */}
@@ -270,7 +530,10 @@ export function PushCenterModule() {
               Live Android Push Preview
             </h3>
             <p className="mt-0.5 text-xs text-zinc-500">
-              Channel: <span className="font-mono text-zinc-400">honybee_messages_high</span>
+              Channel:{' '}
+              <span className="font-mono text-zinc-400">
+                {androidChannelId.trim() || 'Default Android channel'}
+              </span>
             </p>
           </div>
 
@@ -316,7 +579,7 @@ export function PushCenterModule() {
             Target:{' '}
             <span className="text-zinc-300">
               {targetType === 'all'
-                ? 'Subscribed Users segment'
+                ? 'Total Subscriptions (auto-fallback enabled)'
                 : targetUid
                   ? userMap.get(targetUid)?.name || targetUid
                   : 'Select a user'}
@@ -368,7 +631,7 @@ export function PushCenterModule() {
                         </span>
                       ) : (
                         <span className="text-rose-400 font-medium" title={n.error}>
-                          Failed{n.error ? ` · ${n.error.slice(0, 32)}` : ''}
+                          Failed{n.error ? ` · ${n.error.slice(0, 42)}` : ''}
                         </span>
                       )}
                     </td>

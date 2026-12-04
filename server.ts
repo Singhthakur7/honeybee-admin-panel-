@@ -11,6 +11,7 @@ import meHandler from './api/auth/me';
 import logoutHandler from './api/auth/logout';
 import oneSignalStatusHandler from './api/onesignal/status';
 import oneSignalSendHandler from './api/onesignal/send';
+import oneSignalLiveStatusHandler from './api/onesignal-status';
 
 dotenv.config();
 
@@ -47,6 +48,9 @@ async function startServer() {
     await logoutHandler(req, res);
   });
 
+  app.get('/api/onesignal-status', async (req: Request, res: Response) => {
+    await oneSignalLiveStatusHandler(req, res);
+  });
   app.get('/api/onesignal/status', async (req: Request, res: Response) => {
     await oneSignalStatusHandler(req, res);
   });
