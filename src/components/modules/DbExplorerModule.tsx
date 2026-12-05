@@ -18,6 +18,10 @@ const EXPLORER_NODES: Array<{ key: NodeName; label: string }> = [
   { key: 'callHistory', label: '/callHistory' },
   { key: 'appConfig', label: '/appConfig' },
   { key: 'adminNotifications', label: '/adminNotifications' },
+  { key: 'aiPersonas', label: '/aiPersonas' },
+  { key: 'hostApplications', label: '/hostApplications' },
+  { key: 'hostWithdrawals', label: '/hostWithdrawals' },
+  { key: 'violations', label: '/violations' },
 ];
 
 interface DbExplorerModuleProps {

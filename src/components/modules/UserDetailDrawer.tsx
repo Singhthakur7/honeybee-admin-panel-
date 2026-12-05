@@ -7,6 +7,7 @@ import {
   Code2,
   Coins,
   Copy,
+  Images,
   Minus,
   Plus,
   Save,
@@ -39,10 +40,19 @@ export function UserDetailDrawer({
   onPreviewImage,
 }: UserDetailDrawerProps) {
   const { token } = useAuth();
-  const { updateUserProfile, adjustUserCoins, setUserBanState, deleteUser } = useFirebaseData();
+  const {
+    updateUserProfile,
+    adjustUserCoins,
+    setUserBanState,
+    deleteUser,
+    personaGalleries,
+    addPersonaPhoto,
+    deletePersonaPhoto,
+  } = useFirebaseData();
   const { toast } = useToast();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const personaFileRef = useRef<HTMLInputElement | null>(null);
 
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
@@ -54,6 +64,8 @@ export function UserDetailDrawer({
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadingPersonaPhotos, setUploadingPersonaPhotos] = useState(false);
+  const [personaCaption, setPersonaCaption] = useState('');
 
   const [coinAmount, setCoinAmount] = useState('');
   const [coinReason, setCoinReason] = useState('');
@@ -138,6 +150,42 @@ export function UserDetailDrawer({
     }
   };
 
+  const personaPhotos = personaGalleries[user.uid] ?? [];
+
+  const handlePersonaPhotosUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    setUploadingPersonaPhotos(true);
+    let uploadedCount = 0;
+    try {
+      for (const file of files.slice(0, 10)) {
+        const res = await uploadImageToCloudinary(file);
+        await addPersonaPhoto(user.uid, res.secureUrl, personaCaption.trim());
+        uploadedCount += 1;
+      }
+      setPersonaCaption('');
+      toast(
+        'success',
+        `Uploaded ${uploadedCount} persona photo${uploadedCount > 1 ? 's' : ''}`,
+        `Saved to /aiPersonas/${user.uid}/gallery`
+      );
+    } catch (err) {
+      toast('error', 'Persona photo upload failed', err instanceof Error ? err.message : undefined);
+    } finally {
+      setUploadingPersonaPhotos(false);
+    }
+  };
+
+  const handleDeletePersonaPhoto = async (photoId: string) => {
+    try {
+      await deletePersonaPhoto(user.uid, photoId);
+      toast('info', 'Removed photo from persona gallery');
+    } catch (err) {
+      toast('error', 'Remove failed', err instanceof Error ? err.message : undefined);
+    }
+  };
+
   const executeCoinDelta = async (delta: number, reason: string) => {
     setCoinBusy(true);
     try {
@@ -207,15 +255,19 @@ export function UserDetailDrawer({
         targetUid: user.uid,
         targetLabel: `${user.name} (${user.uid})`,
       });
-      toast(
-        'success',
-        'Direct push dispatched',
-        res.recipients !== null
-          ? `Delivered to ${res.recipients} device(s).`
-          : 'Notification sent and logged in /adminNotifications.'
-      );
-      setPushTitle('');
-      setPushBody('');
+      if (!res.ok) {
+        toast('error', 'Direct push failed', res.errorMessage || 'OneSignal rejected notification.');
+      } else {
+        toast(
+          'success',
+          'Direct push dispatched',
+          res.recipients !== null
+            ? `Delivered to ${res.recipients} device(s).`
+            : `Accepted by OneSignal · ID ${res.notificationId || 'ok'}`
+        );
+        setPushTitle('');
+        setPushBody('');
+      }
     } catch (err) {
       toast('error', 'Push failed', err instanceof Error ? err.message : undefined);
     } finally {
@@ -500,6 +552,113 @@ export function UserDetailDrawer({
                 </button>
               </div>
             </form>
+
+            {/* AI Persona Photo Pool (/aiPersonas/{botId}/gallery) */}
+            {(user.isAiBot || isAiBot) && (
+              <section className="space-y-3.5 border-b border-white/[0.06] pb-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Images className="h-4 w-4 text-purple-400" />
+                    <div>
+                      <h4 className="font-display text-sm font-semibold text-zinc-100">
+                        Persona Photo Pool
+                      </h4>
+                      <p className="text-[11px] text-zinc-500 font-mono">
+                        /aiPersonas/{user.uid}/gallery · {personaPhotos.length} / 10 photos
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenRawJson({
+                        title: `Persona Gallery (${user.name})`,
+                        path: `aiPersonas/${user.uid}/gallery`,
+                        data: personaPhotos,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-400 hover:text-purple-300"
+                  >
+                    <Code2 className="h-3 w-3" />
+                    JSON
+                  </button>
+                </div>
+
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  Upload 5–10 safe, realistic photos via Cloudinary so this AI companion can send
+                  real chat photos when users ask for a picture.
+                </p>
+
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={personaCaption}
+                    onChange={(e) => setPersonaCaption(e.target.value)}
+                    placeholder="Optional caption / mood tag (e.g. coffee selfie)"
+                    className="flex-1 rounded-xl border border-white/[0.08] bg-[#09090B] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500/60 focus:outline-none"
+                  />
+                  <input
+                    ref={personaFileRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handlePersonaPhotosUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingPersonaPhotos}
+                    onClick={() => personaFileRef.current?.click()}
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-purple-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-purple-500 transition-colors disabled:opacity-50"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {uploadingPersonaPhotos ? 'Uploading...' : 'Upload Photos'}
+                  </button>
+                </div>
+
+                {personaPhotos.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#09090B] px-4 py-6 text-center text-xs text-zinc-500">
+                    No photos in this AI persona&apos;s pool yet. Upload 5–10 photos to enable live
+                    AI photo replies.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+                    {personaPhotos.map((photo) => (
+                      <div
+                        key={photo.id}
+                        className="group relative overflow-hidden rounded-xl border border-white/[0.08] bg-[#09090B]"
+                      >
+                        <img
+                          src={photo.url}
+                          alt={photo.caption || `${user.name} persona photo`}
+                          referrerPolicy="no-referrer"
+                          onClick={() =>
+                            onPreviewImage({
+                              url: photo.url,
+                              caption: photo.caption || `${user.name} · Persona Photo`,
+                            })
+                          }
+                          className="h-24 w-full object-cover cursor-pointer transition-transform group-hover:scale-105"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleDeletePersonaPhoto(photo.id)}
+                          aria-label="Delete persona photo"
+                          className="absolute right-1.5 top-1.5 rounded-md bg-black/70 p-1 text-zinc-200 hover:bg-rose-600 hover:text-white transition-colors"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                        {photo.caption && (
+                          <div className="truncate bg-black/65 px-2 py-1 text-[10px] text-zinc-200">
+                            {photo.caption}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* Direct 1-on-1 Push Notification */}
             <form onSubmit={handleDirectPush} className="space-y-3 border-b border-white/[0.06] pb-6">

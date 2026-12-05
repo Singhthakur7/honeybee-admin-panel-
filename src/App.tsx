@@ -2,10 +2,14 @@ import { useCallback, useState } from 'react';
 import { LoginGate } from './components/auth/LoginGate';
 import { AdminShell } from './components/layout/AdminShell';
 import { CallsModule } from './components/modules/CallsModule';
+import { CategoriesModule } from './components/modules/CategoriesModule';
 import { ChatsModule } from './components/modules/ChatsModule';
 import { DbExplorerModule } from './components/modules/DbExplorerModule';
+import { GiftsStoreModule } from './components/modules/GiftsStoreModule';
+import { HostsModule } from './components/modules/HostsModule';
 import { LikesModule } from './components/modules/LikesModule';
 import { MediaBannersModule } from './components/modules/MediaBannersModule';
+import { MonetizationModule } from './components/modules/MonetizationModule';
 import { OverviewModule } from './components/modules/OverviewModule';
 import { PushCenterModule } from './components/modules/PushCenterModule';
 import { SettingsModule } from './components/modules/SettingsModule';
@@ -57,6 +61,25 @@ function AdminWorkspace() {
           <UsersModule
             initialInspectUid={inspectUid}
             onClearInspectUid={() => setInspectUid(null)}
+            onOpenRawJson={setRawJsonTarget}
+            onPreviewImage={setLightboxImage}
+          />
+        )}
+        {activeModule === 'categories' && (
+          <CategoriesModule onOpenRawJson={setRawJsonTarget} />
+        )}
+        {activeModule === 'monetization' && (
+          <MonetizationModule onOpenRawJson={setRawJsonTarget} />
+        )}
+        {activeModule === 'giftsStore' && (
+          <GiftsStoreModule
+            onOpenRawJson={setRawJsonTarget}
+            onPreviewImage={setLightboxImage}
+          />
+        )}
+        {activeModule === 'hosts' && (
+          <HostsModule
+            onInspectUser={handleJumpToUser}
             onOpenRawJson={setRawJsonTarget}
             onPreviewImage={setLightboxImage}
           />

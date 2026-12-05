@@ -6,11 +6,20 @@
     color-scheme: dark;
   }
 
+  :root.light-mode {
+    color-scheme: light;
+  }
+
   body {
     font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
     background-color: #09090B;
     color: #F4F4F5;
     letter-spacing: 0.005em;
+  }
+
+  html.light-mode body {
+    background-color: #F4F6FA;
+    color: #0F172A;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -26,7 +35,85 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom restrained dark scrollbars */
+/* Studio-grade Daylight Slate theme overrides when Light Mode is toggled */
+html.light-mode .bg-\[\#09090B\],
+html.light-mode .bg-\[\#09090B\]\/90,
+html.light-mode .bg-\[\#09090B\]\/70 {
+  background-color: #F4F6FA !important;
+}
+
+html.light-mode .bg-\[\#0D0D11\],
+html.light-mode .bg-\[\#121216\],
+html.light-mode .bg-\[\#121216\]\/90 {
+  background-color: #FFFFFF !important;
+}
+
+html.light-mode .bg-\[\#17171D\],
+html.light-mode .bg-zinc-900,
+html.light-mode .bg-zinc-900\/80 {
+  background-color: #F1F5F9 !important;
+}
+
+html.light-mode .text-zinc-100,
+html.light-mode .text-zinc-200 {
+  color: #0F172A !important;
+}
+
+html.light-mode .text-zinc-300 {
+  color: #334155 !important;
+}
+
+html.light-mode .text-zinc-400 {
+  color: #475569 !important;
+}
+
+html.light-mode .text-zinc-500 {
+  color: #64748B !important;
+}
+
+html.light-mode .text-amber-300,
+html.light-mode .text-amber-400 {
+  color: #B45309 !important;
+}
+
+html.light-mode .text-emerald-400 {
+  color: #047857 !important;
+}
+
+html.light-mode .text-rose-300,
+html.light-mode .text-rose-400 {
+  color: #BE123C !important;
+}
+
+html.light-mode .text-purple-200,
+html.light-mode .text-purple-300 {
+  color: #6D28D9 !important;
+}
+
+html.light-mode .border-white\/\[0\.08\],
+html.light-mode .border-white\/\[0\.07\],
+html.light-mode .border-white\/\[0\.06\],
+html.light-mode .border-white\/\[0\.1\],
+html.light-mode .border-white\/\[0\.14\] {
+  border-color: rgba(15, 23, 42, 0.11) !important;
+}
+
+html.light-mode .divide-white\/\[0\.06\] > :not(:last-child) {
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+html.light-mode .hover\:bg-white\/\[0\.04\]:hover,
+html.light-mode .hover\:bg-white\/\[0\.05\]:hover,
+html.light-mode .hover\:bg-white\/\[0\.06\]:hover,
+html.light-mode .hover\:bg-white\/\[0\.02\]:hover {
+  background-color: rgba(15, 23, 42, 0.045) !important;
+}
+
+html.light-mode .bg-black\/30 {
+  background-color: rgba(15, 23, 42, 0.06) !important;
+}
+
+/* Custom restrained scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -41,6 +128,10 @@
   border-radius: 999px;
 }
 
+html.light-mode ::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+}
+
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.45);
 }

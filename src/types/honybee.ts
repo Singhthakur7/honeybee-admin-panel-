@@ -1,6 +1,10 @@
 export type ModuleKey =
   | 'overview'
   | 'users'
+  | 'categories'
+  | 'monetization'
+  | 'giftsStore'
+  | 'hosts'
   | 'chats'
   | 'likes'
   | 'transactions'
@@ -9,6 +13,8 @@ export type ModuleKey =
   | 'push'
   | 'dbExplorer'
   | 'settings';
+
+export type HostLevel = 'Bronze' | 'Silver' | 'Gold' | 'Diamond';
 
 export interface NormalizedUser {
   uid: string;
@@ -28,6 +34,15 @@ export interface NormalizedUser {
   banReason: string;
   isVerified: boolean;
   isAiBot: boolean;
+  isHost: boolean;
+  isVerifiedHost: boolean;
+  hostTier: string;
+  hostLevel: HostLevel;
+  starRating: number;
+  aiAvatarEnabled: boolean;
+  todayEarnedCoins: number;
+  lifetimeEarnedCoins: number;
+  hostWalletInr: number;
   referralCode: string;
   referredBy: string;
   oneSignalSubId: string;
@@ -124,6 +139,135 @@ export interface AiBotConfig {
   model: string;
 }
 
+export interface AppThemeConfig {
+  defaultTheme: 'dark' | 'light';
+  allowUserThemeSwitch: boolean;
+}
+
+export interface AppCategory {
+  id: string;
+  name: string;
+  emoji: string;
+  subtitle: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface MonetizationConfig {
+  coinsPerInr: number;
+  perMessageCoinCharge: number;
+  voiceCallCoinsPerMin: number;
+  videoCallCoinsPerMin: number;
+  hostPayoutPercent: number;
+  aiAvatarHostSharePercent: number;
+  directHostReferralBonusInr: number;
+  referralLevelPercents: number[];
+  minWithdrawalInr: number;
+  chatRetentionLimit: number;
+}
+
+export interface CoinPack {
+  id: string;
+  inrPrice: number;
+  coins: number;
+  bonusCoins: number;
+  badge: string;
+  isComboVip: boolean;
+  offerEndsAt: number | null;
+  isActive: boolean;
+}
+
+export interface ChatGift {
+  id: string;
+  name: string;
+  emoji: string;
+  imageUrl: string;
+  coinPrice: number;
+  isActive: boolean;
+}
+
+export type StoreItemType = 'frame' | 'ride' | 'bubble' | 'green_tick' | 'boost';
+export type StoreItemRole = 'user' | 'host' | 'both';
+
+export interface StoreItem {
+  id: string;
+  name: string;
+  type: StoreItemType;
+  coinPrice: number;
+  durationDays: number;
+  imageUrl: string;
+  forRole: StoreItemRole;
+  isActive: boolean;
+}
+
+export interface PersonaPhoto {
+  id: string;
+  url: string;
+  caption: string;
+  createdAt: number;
+}
+
+export interface HostUpgradeTier {
+  id: string;
+  name: string;
+  feeInr: number;
+  isActive: boolean;
+}
+
+export interface HostSettingsConfig {
+  registrationFeeBaseInr: number;
+  gstInr: number;
+  totalRegistrationFeeInr: number;
+  upiOrPaymentInstructions: string;
+  aiHostEngagementEnabled: boolean;
+  upgradeTiers: HostUpgradeTier[];
+}
+
+export interface HostApplication {
+  id: string;
+  uid: string;
+  userName: string;
+  type: 'onboarding' | 'tier_upgrade';
+  requestedTier: string;
+  amountInr: number;
+  paymentRef: string;
+  screenshotUrl: string;
+  referredByHostUid: string;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote: string;
+  createdAt: number | null;
+  updatedAt: number | null;
+  raw: Record<string, unknown>;
+}
+
+export interface HostWithdrawal {
+  id: string;
+  uid: string;
+  userName: string;
+  amountInr: number;
+  coinsDeducted: number;
+  upiId: string;
+  bankDetails: string;
+  status: 'pending' | 'paid' | 'rejected';
+  adminNote: string;
+  createdAt: number | null;
+  updatedAt: number | null;
+  raw: Record<string, unknown>;
+}
+
+export interface ViolationRecord {
+  id: string;
+  uid: string;
+  userName: string;
+  role: 'user' | 'host';
+  severity: 'warning' | 'strike' | 'ban';
+  reason: string;
+  actionTaken: string;
+  status: 'active' | 'resolved';
+  createdAt: number | null;
+  raw: Record<string, unknown>;
+}
+
 export interface AdminNotificationRecord {
   id: string;
   title: string;
@@ -155,6 +299,13 @@ export interface AppConfig {
   privacyPolicyUrl: string;
   banners: PromoBanner[];
   aiBot: AiBotConfig;
+  theme: AppThemeConfig;
+  categories: AppCategory[];
+  monetization: MonetizationConfig;
+  coinPacks: CoinPack[];
+  gifts: ChatGift[];
+  storeItems: StoreItem[];
+  hostSettings: HostSettingsConfig;
   raw: Record<string, unknown>;
 }
 
@@ -186,4 +337,8 @@ export interface RawNodeMap {
   callHistory: unknown;
   appConfig: unknown;
   adminNotifications: unknown;
+  aiPersonas: unknown;
+  hostApplications: unknown;
+  hostWithdrawals: unknown;
+  violations: unknown;
 }

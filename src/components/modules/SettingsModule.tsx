@@ -5,10 +5,13 @@ import {
   Code2,
   Eye,
   EyeOff,
+  Moon,
+  Palette,
   RefreshCw,
   Save,
   Server,
   Settings,
+  Sun,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -37,7 +40,7 @@ interface SettingsModuleProps {
 
 export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
   const { token } = useAuth();
-  const { appConfig, saveAppConfig, saveAiBotConfig } = useFirebaseData();
+  const { appConfig, saveAppConfig, saveAiBotConfig, saveAppTheme } = useFirebaseData();
   const { toast } = useToast();
 
   // Vercel Environment Status State
@@ -74,6 +77,13 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
   const [aiModel, setAiModel] = useState(appConfig.aiBot.model);
   const [showAiKey, setShowAiKey] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
+
+  // App Theme Control State (/appConfig/theme)
+  const [defaultTheme, setDefaultTheme] = useState<'dark' | 'light'>(appConfig.theme.defaultTheme);
+  const [allowUserThemeSwitch, setAllowUserThemeSwitch] = useState(
+    appConfig.theme.allowUserThemeSwitch
+  );
+  const [savingTheme, setSavingTheme] = useState(false);
 
   const loadEnvStatus = useCallback(async () => {
     if (!token) return;
@@ -126,6 +136,9 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
     setAiBaseUrl(appConfig.aiBot.apiBaseUrl);
     setAiApiKey(appConfig.aiBot.apiKey);
     setAiModel(appConfig.aiBot.model);
+
+    setDefaultTheme(appConfig.theme.defaultTheme);
+    setAllowUserThemeSwitch(appConfig.theme.allowUserThemeSwitch);
   }, [appConfig]);
 
   const handleSaveConfig = async (e: React.FormEvent) => {
@@ -174,6 +187,22 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
       toast('error', 'Failed to save AI config', err instanceof Error ? err.message : undefined);
     } finally {
       setSavingAi(false);
+    }
+  };
+
+  const handleSaveTheme = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTheme(true);
+    try {
+      await saveAppTheme({
+        defaultTheme,
+        allowUserThemeSwitch,
+      });
+      toast('success', 'App theme settings saved', 'Synced live to /appConfig/theme in Firebase.');
+    } catch (err) {
+      toast('error', 'Failed to save theme', toSafeErrorMessage(err, 'Unable to update theme.'));
+    } finally {
+      setSavingTheme(false);
     }
   };
 
@@ -295,6 +324,110 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
           </>
         )}
       </section>
+
+      {/* App Theme Control Card (/appConfig/theme) */}
+      <form
+        onSubmit={handleSaveTheme}
+        className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121216] p-6"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/12 text-amber-400">
+              <Palette className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="font-display text-base font-semibold text-zinc-100">
+                App Theme Control
+              </h3>
+              <p className="text-xs text-zinc-400">
+                Control default Android app appearance synced to{' '}
+                <span className="font-mono text-amber-400">/appConfig/theme</span>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              onOpenRawJson({
+                title: 'App Theme Config (/appConfig/theme)',
+                path: 'appConfig/theme',
+                data: appConfig.theme,
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-amber-400"
+          >
+            <Code2 className="h-3.5 w-3.5" />
+            Raw JSON
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-4 space-y-2.5">
+            <p className="text-xs font-medium text-zinc-300">Default Android App Theme</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setDefaultTheme('dark')}
+                className={`inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                  defaultTheme === 'dark'
+                    ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+                    : 'border-white/[0.08] bg-[#121216] text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                <Moon className="h-3.5 w-3.5" />
+                Dark Mode
+              </button>
+              <button
+                type="button"
+                onClick={() => setDefaultTheme('light')}
+                className={`inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                  defaultTheme === 'light'
+                    ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+                    : 'border-white/[0.08] bg-[#121216] text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                <Sun className="h-3.5 w-3.5" />
+                Light Mode
+              </button>
+            </div>
+          </div>
+
+          <label className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-[#09090B] px-4 py-3 cursor-pointer">
+            <div>
+              <p className="text-sm font-medium text-zinc-100">Allow User Theme Switch</p>
+              <p className="text-xs text-zinc-500">
+                Let HoneyBee Android users switch between Light and Dark themes
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={allowUserThemeSwitch}
+              onClick={() => setAllowUserThemeSwitch((v) => !v)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                allowUserThemeSwitch ? 'bg-amber-500' : 'bg-zinc-700'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  allowUserThemeSwitch ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </label>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={savingTheme}
+            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition-colors disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {savingTheme ? 'Saving...' : 'Save App Theme'}
+          </button>
+        </div>
+      </form>
 
       {/* AI Companion Chatbot Control Card (/appConfig/aiBot) */}
       <form

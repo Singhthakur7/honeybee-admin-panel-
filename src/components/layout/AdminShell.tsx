@@ -1,19 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertOctagon,
   Bell,
   ChevronLeft,
   ChevronRight,
   Coins,
+  Crown,
   Database,
+  Gift,
   Heart,
   Image as ImageIcon,
   LayoutDashboard,
   LogOut,
   Menu,
   MessageSquare,
+  Moon,
   PhoneCall,
   Settings,
+  Sun,
+  Tags,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
@@ -38,6 +44,10 @@ interface AdminShellProps {
 const MODULE_TITLES: Record<ModuleKey, string> = {
   overview: 'Overview',
   users: 'User Management',
+  categories: 'Dynamic Categories',
+  monetization: 'Monetization & Economy',
+  giftsStore: 'Gifts & Virtual Store',
+  hosts: 'Hosts & Hive Network',
   chats: 'Chats & Media Moderation',
   likes: 'Likes & Matches',
   transactions: 'Wallet & Transactions',
@@ -48,15 +58,78 @@ const MODULE_TITLES: Record<ModuleKey, string> = {
   settings: 'App Controls & Settings',
 };
 
+const THEME_STORAGE_KEY = 'honeybee_admin_theme';
+
 export function AdminShell({ activeModule, onSelectModule, children }: AdminShellProps) {
   const { admin, runtimeConfig, logout } = useAuth();
-  const { connected, dbError, users, chats, calls, likes, transactions } = useFirebaseData();
+  const {
+    connected,
+    dbError,
+    users,
+    chats,
+    calls,
+    likes,
+    transactions,
+    appConfig,
+    hostApplications,
+  } = useFirebaseData();
+
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [adminTheme, setAdminTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      return saved === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (adminTheme === 'light') {
+      root.classList.add('light-mode');
+      root.classList.remove('dark');
+    } else {
+      root.classList.remove('light-mode');
+      root.classList.add('dark');
+    }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, adminTheme);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [adminTheme]);
+
+  const pendingHostAppsCount = hostApplications.filter((a) => a.status === 'pending').length;
 
   const navItems: NavItem[] = [
     { key: 'overview', label: 'Overview', icon: LayoutDashboard },
     { key: 'users', label: 'Users', icon: Users, count: users.length },
+    {
+      key: 'categories',
+      label: 'Categories',
+      icon: Tags,
+      count: appConfig.categories.length,
+    },
+    {
+      key: 'monetization',
+      label: 'Monetization & Economy',
+      icon: TrendingUp,
+      count: appConfig.coinPacks.length,
+    },
+    {
+      key: 'giftsStore',
+      label: 'Gifts & Store',
+      icon: Gift,
+      count: appConfig.gifts.length + appConfig.storeItems.length,
+    },
+    {
+      key: 'hosts',
+      label: 'Hosts & Hive Network',
+      icon: Crown,
+      count: pendingHostAppsCount > 0 ? pendingHostAppsCount : users.filter((u) => u.isHost).length,
+    },
     { key: 'chats', label: 'Chats & Media', icon: MessageSquare, count: chats.length },
     { key: 'likes', label: 'Likes & Matches', icon: Heart, count: likes.length },
     { key: 'transactions', label: 'Wallet & Coins', icon: Coins, count: transactions.length },
@@ -117,7 +190,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
       {/* Desktop Sidebar */}
       <aside
         className={`hidden lg:flex lg:flex-col lg:shrink-0 border-r border-white/[0.08] bg-[#0D0D11] transition-[width] duration-200 ${
-          collapsed ? 'w-[74px]' : 'w-[256px]'
+          collapsed ? 'w-[74px]' : 'w-[262px]'
         }`}
       >
         <div
@@ -174,7 +247,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
                 <p className="truncate text-xs font-medium text-zinc-200">
                   {admin?.email || 'admin@honeybee.com'}
                 </p>
-                <p className="text-[11px] text-zinc-500">HoneyBee Console</p>
+                <p className="text-[11px] text-zinc-500">HoneyBee v2.0 Console</p>
               </div>
               <button
                 type="button"
@@ -220,7 +293,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate text-xs font-medium text-zinc-200">{admin?.email}</p>
-                  <p className="text-[11px] text-zinc-500">{runtimeConfig.brandName} Admin</p>
+                  <p className="text-[11px] text-zinc-500">{runtimeConfig.brandName} v2.0</p>
                 </div>
                 <button
                   type="button"
@@ -261,7 +334,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
             </div>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
             <div
               className="flex items-center gap-2 text-xs whitespace-nowrap"
               title="Real-time connection state from Firebase .info/connected"
@@ -271,10 +344,35 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
                   connected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
                 }`}
               />
-              <span className={connected ? 'text-emerald-400 font-medium' : 'text-amber-400'}>
+              <span
+                className={`hidden md:inline ${
+                  connected ? 'text-emerald-400 font-medium' : 'text-amber-400'
+                }`}
+              >
                 {connected ? 'Connected to Firebase' : 'Connecting...'}
               </span>
             </div>
+
+            {/* Admin Light / Dark Theme Switch */}
+            <button
+              type="button"
+              onClick={() => setAdminTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              title={`Switch to ${adminTheme === 'dark' ? 'Light' : 'Dark'} mode`}
+              aria-label={`Switch to ${adminTheme === 'dark' ? 'Light' : 'Dark'} mode`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121216] px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:border-amber-500/40 hover:text-amber-400 transition-colors whitespace-nowrap"
+            >
+              {adminTheme === 'dark' ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="hidden sm:inline">Light</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="hidden sm:inline">Dark</span>
+                </>
+              )}
+            </button>
 
             <button
               type="button"
