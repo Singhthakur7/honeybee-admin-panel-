@@ -139,6 +139,16 @@ export interface AiBotConfig {
   model: string;
 }
 
+export type ReceptionistVoiceName = 'Kore' | 'Aoede' | 'Puck' | 'Charon' | 'Fenrir';
+
+export interface ReceptionistConfig {
+  enabled: boolean;
+  geminiApiKey: string;
+  voiceName: ReceptionistVoiceName;
+  maxSessionSeconds: number;
+  customNotes: string;
+}
+
 export interface AppThemeConfig {
   defaultTheme: 'dark' | 'light';
   allowUserThemeSwitch: boolean;
@@ -299,6 +309,7 @@ export interface AppConfig {
   privacyPolicyUrl: string;
   banners: PromoBanner[];
   aiBot: AiBotConfig;
+  receptionist: ReceptionistConfig;
   theme: AppThemeConfig;
   categories: AppCategory[];
   monetization: MonetizationConfig;

@@ -22,6 +22,7 @@ import type {
   PersonaPhoto,
   PromoBanner,
   RawNodeMap,
+  ReceptionistConfig,
   StoreItem,
   ViolationRecord,
 } from '../types/honybee';
@@ -49,6 +50,7 @@ type CoreAppConfigInput = Omit<
   | 'raw'
   | 'banners'
   | 'aiBot'
+  | 'receptionist'
   | 'theme'
   | 'categories'
   | 'monetization'
@@ -92,6 +94,7 @@ interface FirebaseDataContextValue {
   forceEndCall: (call: NormalizedCall) => Promise<void>;
   saveAppConfig: (config: CoreAppConfigInput) => Promise<void>;
   saveAiBotConfig: (aiBot: AiBotConfig) => Promise<void>;
+  saveReceptionistConfig: (receptionist: ReceptionistConfig) => Promise<void>;
   saveAppTheme: (theme: AppThemeConfig) => Promise<void>;
   saveBanners: (banners: PromoBanner[]) => Promise<void>;
   seedDefaultCategories: () => Promise<void>;
@@ -638,6 +641,17 @@ export function FirebaseDataProvider({
     });
   };
 
+  const saveReceptionistConfig = async (receptionist: ReceptionistConfig) => {
+    await update(ref(db, 'appConfig/receptionist'), {
+      enabled: Boolean(receptionist.enabled),
+      geminiApiKey: receptionist.geminiApiKey.trim(),
+      voiceName: receptionist.voiceName,
+      maxSessionSeconds: Math.max(15, Math.round(Number(receptionist.maxSessionSeconds) || 180)),
+      customNotes: receptionist.customNotes.trim(),
+      updatedAt: Date.now(),
+    });
+  };
+
   const saveAppTheme = async (theme: AppThemeConfig) => {
     await update(ref(db, 'appConfig/theme'), {
       defaultTheme: theme.defaultTheme,
@@ -933,6 +947,7 @@ export function FirebaseDataProvider({
     forceEndCall,
     saveAppConfig,
     saveAiBotConfig,
+    saveReceptionistConfig,
     saveAppTheme,
     saveBanners,
     seedDefaultCategories,

@@ -23,6 +23,8 @@ import type {
   NormalizedUser,
   PersonaPhoto,
   PromoBanner,
+  ReceptionistConfig,
+  ReceptionistVoiceName,
   StoreItem,
   StoreItemRole,
   StoreItemType,
@@ -847,6 +849,14 @@ export const DEFAULT_HOST_SETTINGS: HostSettingsConfig = {
   upgradeTiers: DEFAULT_HOST_UPGRADE_TIERS,
 };
 
+export const DEFAULT_RECEPTIONIST_CONFIG: ReceptionistConfig = {
+  enabled: true,
+  geminiApiKey: '',
+  voiceName: 'Kore',
+  maxSessionSeconds: 180,
+  customNotes: '',
+};
+
 export const DEFAULT_APP_CONFIG: Omit<AppConfig, 'raw'> = {
   maintenanceMode: false,
   maintenanceMessage: 'HoneyBee is undergoing scheduled maintenance. Please check back shortly.',
@@ -862,6 +872,7 @@ export const DEFAULT_APP_CONFIG: Omit<AppConfig, 'raw'> = {
   privacyPolicyUrl: '',
   banners: [],
   aiBot: DEFAULT_AI_BOT_CONFIG,
+  receptionist: DEFAULT_RECEPTIONIST_CONFIG,
   theme: DEFAULT_THEME_CONFIG,
   categories: [],
   monetization: DEFAULT_MONETIZATION_CONFIG,
@@ -1205,6 +1216,19 @@ export function normalizeAppConfig(rawCfg: unknown): AppConfig {
     allowUserThemeSwitch: rawTheme.allowUserThemeSwitch !== false,
   };
 
+  const rawRec = isRecord(raw.receptionist) ? raw.receptionist : {};
+  const validVoices: ReceptionistVoiceName[] = ['Kore', 'Aoede', 'Puck', 'Charon', 'Fenrir'];
+  const rawVoice = readString(rawRec, ['voiceName'], 'Kore') as ReceptionistVoiceName;
+  const maxSecRaw = readNumber(rawRec, ['maxSessionSeconds']);
+  const receptionist: ReceptionistConfig = {
+    enabled: rawRec.enabled !== false,
+    geminiApiKey: readString(rawRec, ['geminiApiKey']),
+    voiceName: validVoices.includes(rawVoice) ? rawVoice : 'Kore',
+    maxSessionSeconds:
+      maxSecRaw !== null && maxSecRaw >= 15 ? Math.round(maxSecRaw) : DEFAULT_RECEPTIONIST_CONFIG.maxSessionSeconds,
+    customNotes: typeof rawRec.customNotes === 'string' ? rawRec.customNotes : '',
+  };
+
   const categories = normalizeCategoriesNode(raw.categories);
   const monetization = normalizeMonetizationNode(raw.monetization, raw);
   const coinPacks = normalizeCoinPacksNode(raw.coinPacks);
@@ -1243,6 +1267,7 @@ export function normalizeAppConfig(rawCfg: unknown): AppConfig {
     privacyPolicyUrl: readString(raw, ['privacyPolicyUrl']),
     banners: bannersList,
     aiBot,
+    receptionist,
     theme,
     categories,
     monetization,

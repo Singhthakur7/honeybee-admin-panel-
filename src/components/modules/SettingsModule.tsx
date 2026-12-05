@@ -5,6 +5,7 @@ import {
   Code2,
   Eye,
   EyeOff,
+  Mic,
   Moon,
   Palette,
   RefreshCw,
@@ -17,7 +18,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
-import type { RawJsonTarget } from '../../types/honybee';
+import type { RawJsonTarget, ReceptionistVoiceName } from '../../types/honybee';
 import { extractErrorMessage, toSafeErrorMessage } from '../../utils/apiError';
 
 interface EnvVarStatus {
@@ -40,7 +41,8 @@ interface SettingsModuleProps {
 
 export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
   const { token } = useAuth();
-  const { appConfig, saveAppConfig, saveAiBotConfig, saveAppTheme } = useFirebaseData();
+  const { appConfig, saveAppConfig, saveAiBotConfig, saveReceptionistConfig, saveAppTheme } =
+    useFirebaseData();
   const { toast } = useToast();
 
   // Vercel Environment Status State
@@ -77,6 +79,19 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
   const [aiModel, setAiModel] = useState(appConfig.aiBot.model);
   const [showAiKey, setShowAiKey] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
+
+  // AI Voice Receptionist State (/appConfig/receptionist)
+  const [recEnabled, setRecEnabled] = useState(appConfig.receptionist.enabled);
+  const [recGeminiApiKey, setRecGeminiApiKey] = useState(appConfig.receptionist.geminiApiKey);
+  const [showRecKey, setShowRecKey] = useState(false);
+  const [recVoiceName, setRecVoiceName] = useState<ReceptionistVoiceName>(
+    appConfig.receptionist.voiceName
+  );
+  const [recMaxSeconds, setRecMaxSeconds] = useState(
+    String(appConfig.receptionist.maxSessionSeconds)
+  );
+  const [recCustomNotes, setRecCustomNotes] = useState(appConfig.receptionist.customNotes);
+  const [savingRec, setSavingRec] = useState(false);
 
   // App Theme Control State (/appConfig/theme)
   const [defaultTheme, setDefaultTheme] = useState<'dark' | 'light'>(appConfig.theme.defaultTheme);
@@ -136,6 +151,12 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
     setAiBaseUrl(appConfig.aiBot.apiBaseUrl);
     setAiApiKey(appConfig.aiBot.apiKey);
     setAiModel(appConfig.aiBot.model);
+
+    setRecEnabled(appConfig.receptionist.enabled);
+    setRecGeminiApiKey(appConfig.receptionist.geminiApiKey);
+    setRecVoiceName(appConfig.receptionist.voiceName);
+    setRecMaxSeconds(String(appConfig.receptionist.maxSessionSeconds));
+    setRecCustomNotes(appConfig.receptionist.customNotes);
 
     setDefaultTheme(appConfig.theme.defaultTheme);
     setAllowUserThemeSwitch(appConfig.theme.allowUserThemeSwitch);
@@ -203,6 +224,36 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
       toast('error', 'Failed to save theme', toSafeErrorMessage(err, 'Unable to update theme.'));
     } finally {
       setSavingTheme(false);
+    }
+  };
+
+  const handleSaveReceptionist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingRec(true);
+    try {
+      const parsedMax = Number(recMaxSeconds);
+      const maxSessionSeconds =
+        Number.isFinite(parsedMax) && parsedMax > 0 ? Math.round(parsedMax) : 180;
+      await saveReceptionistConfig({
+        enabled: recEnabled,
+        geminiApiKey: recGeminiApiKey.trim(),
+        voiceName: recVoiceName,
+        maxSessionSeconds,
+        customNotes: recCustomNotes.trim(),
+      });
+      toast(
+        'success',
+        'AI Voice Receptionist saved',
+        'Synced live to /appConfig/receptionist in Firebase.'
+      );
+    } catch (err) {
+      toast(
+        'error',
+        'Failed to save receptionist config',
+        toSafeErrorMessage(err, 'Unable to update /appConfig/receptionist.')
+      );
+    } finally {
+      setSavingRec(false);
     }
   };
 
@@ -570,6 +621,145 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
           >
             <Save className="h-4 w-4" />
             {savingAi ? 'Saving AI Config...' : 'Save AI Config'}
+          </button>
+        </div>
+      </form>
+
+      {/* AI Voice Receptionist Card (/appConfig/receptionist) */}
+      <form
+        onSubmit={handleSaveReceptionist}
+        className="space-y-4 rounded-2xl border border-amber-500/25 bg-[#121216] p-5"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-white/[0.06] pb-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/12 text-amber-400">
+              <Mic className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="font-display text-base font-semibold text-zinc-100">
+                AI Voice Receptionist
+              </h3>
+              <p className="text-xs text-zinc-400">
+                Live voice concierge synced to{' '}
+                <span className="font-mono text-amber-400">/appConfig/receptionist</span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 self-start sm:self-auto">
+            <label className="inline-flex items-center gap-2.5 rounded-lg border border-white/[0.08] bg-[#09090B] px-3 py-1.5 cursor-pointer">
+              <span className="text-xs font-medium text-zinc-200">
+                {recEnabled ? 'Enabled' : 'Disabled'}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={recEnabled}
+                aria-label="Enable AI Voice Receptionist"
+                onClick={() => setRecEnabled((v) => !v)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                  recEnabled ? 'bg-amber-500' : 'bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    recEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </label>
+
+            <button
+              type="button"
+              onClick={() =>
+                onOpenRawJson({
+                  title: 'AI Voice Receptionist (/appConfig/receptionist)',
+                  path: 'appConfig/receptionist',
+                  data: appConfig.receptionist,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-amber-400"
+            >
+              <Code2 className="h-3.5 w-3.5" />
+              Raw JSON
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+          <div className="md:col-span-2">
+            <label className="mb-1.5 block text-xs text-zinc-400">
+              Gemini API Key (saved to /appConfig/receptionist/geminiApiKey)
+            </label>
+            <div className="relative">
+              <input
+                type={showRecKey ? 'text' : 'password'}
+                value={recGeminiApiKey}
+                onChange={(e) => setRecGeminiApiKey(e.target.value)}
+                placeholder="Paste Gemini API key for Voice Receptionist"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] py-2 pl-3.5 pr-10 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowRecKey((v) => !v)}
+                aria-label={showRecKey ? 'Hide Gemini API key' : 'Show Gemini API key'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-500 hover:text-zinc-200"
+              >
+                {showRecKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs text-zinc-400">Voice Name</label>
+            <select
+              value={recVoiceName}
+              onChange={(e) => setRecVoiceName(e.target.value as ReceptionistVoiceName)}
+              className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3 py-2 text-xs font-medium text-zinc-100 focus:border-amber-500/60 focus:outline-none"
+            >
+              <option value="Kore">Kore (Default)</option>
+              <option value="Aoede">Aoede</option>
+              <option value="Puck">Puck</option>
+              <option value="Charon">Charon</option>
+              <option value="Fenrir">Fenrir</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs text-zinc-400">Max Session (Seconds)</label>
+            <input
+              type="number"
+              min={15}
+              step={1}
+              value={recMaxSeconds}
+              onChange={(e) => setRecMaxSeconds(e.target.value)}
+              placeholder="180"
+              className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3 py-2 font-mono text-xs text-zinc-100 focus:border-amber-500/60 focus:outline-none tabular-nums"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs text-zinc-400">
+            Custom Receptionist Notes (offers, support WhatsApp, special announcements)
+          </label>
+          <textarea
+            rows={3}
+            value={recCustomNotes}
+            onChange={(e) => setRecCustomNotes(e.target.value)}
+            placeholder="e.g. Weekend 20% bonus on coin packs, WhatsApp support: +91 98765 43210, special festival gift drops active now..."
+            className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none resize-y"
+          />
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={savingRec}
+            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition-colors disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {savingRec ? 'Saving Receptionist...' : 'Save Voice Receptionist'}
           </button>
         </div>
       </form>
