@@ -2,13 +2,16 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Edit3,
   ExternalLink,
   Image as ImageIcon,
   MessageSquare,
   Plus,
+  Save,
   Trash2,
   Upload,
   User,
+  X,
 } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
@@ -33,9 +36,11 @@ export function MediaBannersModule({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [editingBannerId, setEditingBannerId] = useState<string | null>(null);
   const [bannerTitle, setBannerTitle] = useState('');
   const [bannerActionUrl, setBannerActionUrl] = useState('');
   const [bannerImageUrl, setBannerImageUrl] = useState('');
+  const [bannerActive, setBannerActive] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -49,6 +54,22 @@ export function MediaBannersModule({
     return mediaItems.filter((item) => item.source === mediaFilter);
   }, [mediaItems, mediaFilter]);
 
+  const resetBannerForm = () => {
+    setEditingBannerId(null);
+    setBannerTitle('');
+    setBannerActionUrl('');
+    setBannerImageUrl('');
+    setBannerActive(true);
+  };
+
+  const handleEditBanner = (banner: PromoBanner) => {
+    setEditingBannerId(banner.id);
+    setBannerTitle(banner.title);
+    setBannerActionUrl(banner.actionUrl || '');
+    setBannerImageUrl(banner.imageUrl);
+    setBannerActive(banner.isActive);
+  };
+
   const handleUploadBannerImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -57,7 +78,7 @@ export function MediaBannersModule({
     try {
       const res = await uploadImageToCloudinary(file);
       setBannerImageUrl(res.secureUrl);
-      toast('success', 'Banner image uploaded', 'Ready to publish to /appConfig/banners.');
+      toast('success', 'Banner image uploaded', 'Ready to publish to /appConfig/ads & /appConfig/banners.');
     } catch (err) {
       toast('error', 'Upload failed', err instanceof Error ? err.message : undefined);
     } finally {
@@ -73,26 +94,42 @@ export function MediaBannersModule({
     }
     const action = bannerActionUrl.trim();
     if (action && !isSafeHttpUrl(action)) {
-      toast('error', 'Action URL must start with https:// or http://');
+      toast('error', 'Target Link URL must start with https:// or http://');
       return;
     }
 
     setSaving(true);
     try {
-      const nextBanner: PromoBanner = {
-        id: `banner_${Date.now()}`,
-        title: bannerTitle.trim() || `Promo Banner ${banners.length + 1}`,
-        imageUrl: bannerImageUrl,
-        actionUrl: action,
-        isActive: true,
-        order: banners.length,
-        createdAt: Date.now(),
-      };
-      await saveBanners([...banners, nextBanner]);
-      setBannerTitle('');
-      setBannerActionUrl('');
-      setBannerImageUrl('');
-      toast('success', 'Banner published', 'Saved to /appConfig/banners.');
+      if (editingBannerId) {
+        const updated = banners.map((b) =>
+          b.id === editingBannerId
+            ? {
+                ...b,
+                title: bannerTitle.trim() || b.title,
+                imageUrl: bannerImageUrl,
+                actionUrl: action,
+                targetLink: action,
+                isActive: bannerActive,
+              }
+            : b
+        );
+        await saveBanners(updated);
+        toast('success', 'Promo Ad Banner updated', 'Synced to /appConfig/ads & /appConfig/banners.');
+      } else {
+        const nextBanner: PromoBanner = {
+          id: `banner_${Date.now()}`,
+          title: bannerTitle.trim() || `Promo Banner ${banners.length + 1}`,
+          imageUrl: bannerImageUrl,
+          actionUrl: action,
+          targetLink: action,
+          isActive: bannerActive,
+          order: banners.length,
+          createdAt: Date.now(),
+        };
+        await saveBanners([...banners, nextBanner]);
+        toast('success', 'Promo Ad Banner published', 'Synced to /appConfig/ads & /appConfig/banners.');
+      }
+      resetBannerForm();
     } catch (err) {
       toast('error', 'Failed to save banner', err instanceof Error ? err.message : undefined);
     } finally {
@@ -129,6 +166,7 @@ export function MediaBannersModule({
     setSaving(true);
     try {
       await saveBanners(banners.filter((b) => b.id !== bannerToDelete.id));
+      if (editingBannerId === bannerToDelete.id) resetBannerForm();
       toast('success', 'Banner removed');
       setBannerToDelete(null);
     } catch (err) {
@@ -142,10 +180,11 @@ export function MediaBannersModule({
     <div className="space-y-8">
       <div>
         <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-          Cloudinary Media &amp; Promotional Banners
+          In-App Promo Ads &amp; Cloudinary Media
         </h2>
         <p className="mt-1 text-sm text-zinc-400">
-          Manage in-app banners stored in{' '}
+          Manage promotional ad banners synced live with{' '}
+          <span className="font-mono text-zinc-300">/appConfig/ads</span> &amp;{' '}
           <span className="font-mono text-zinc-300">/appConfig/banners</span> and inspect all
           Cloudinary imagery across user avatars and chat uploads.
         </p>
@@ -156,15 +195,27 @@ export function MediaBannersModule({
         <div className="flex items-center justify-between">
           <div>
             <h3 className="font-display text-base font-semibold text-zinc-100">
-              Promotional Banner Manager
+              {editingBannerId ? 'Edit In-App Promo Ad Banner' : 'In-App Promo Ads & Banners Manager'}
             </h3>
             <p className="mt-0.5 text-xs text-zinc-500">
-              Upload banners via Cloudinary unsigned upload and control display order.
+              Upload banners via Cloudinary (`dxeuzdwkz` / `Chating`) and control Title, Target Link, and Active status.
             </p>
           </div>
-          <span className="font-mono text-xs text-zinc-500 tabular-nums">
-            {banners.length} banners
-          </span>
+          <div className="flex items-center gap-2">
+            {editingBannerId && (
+              <button
+                type="button"
+                onClick={resetBannerForm}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-zinc-900 px-2.5 py-1 text-xs text-zinc-400 hover:text-zinc-100"
+              >
+                <X className="h-3.5 w-3.5" />
+                Cancel Edit
+              </button>
+            )}
+            <span className="font-mono text-xs text-zinc-500 tabular-nums">
+              {banners.length} ads
+            </span>
+          </div>
         </div>
 
         <form onSubmit={handleAddBanner} className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -210,7 +261,7 @@ export function MediaBannersModule({
           <div className="lg:col-span-8 flex flex-col justify-between gap-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">Banner Title</label>
+                <label className="mb-1 block text-xs text-zinc-400">Ad / Banner Title</label>
                 <input
                   type="text"
                   value={bannerTitle}
@@ -220,7 +271,7 @@ export function MediaBannersModule({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">Action Link (optional)</label>
+                <label className="mb-1 block text-xs text-zinc-400">Target Link URL (optional)</label>
                 <input
                   type="url"
                   value={bannerActionUrl}
@@ -231,14 +282,23 @@ export function MediaBannersModule({
               </div>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={bannerActive}
+                  onChange={(e) => setBannerActive(e.target.checked)}
+                  className="h-4 w-4 rounded accent-amber-500"
+                />
+                Active in App
+              </label>
               <button
                 type="submit"
                 disabled={saving || uploading || !bannerImageUrl}
                 className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition-colors disabled:opacity-50"
               >
-                <Plus className="h-3.5 w-3.5" />
-                {saving ? 'Saving...' : 'Publish Banner'}
+                {editingBannerId ? <Save className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+                {saving ? 'Saving...' : editingBannerId ? 'Update Ad Banner' : 'Publish Ad Banner'}
               </button>
             </div>
           </div>
@@ -247,7 +307,7 @@ export function MediaBannersModule({
         {/* Existing Banners List */}
         {banners.length === 0 ? (
           <div className="rounded-xl border border-dashed border-white/[0.08] py-10 text-center text-xs text-zinc-500">
-            No promotional banners saved under /appConfig/banners yet.
+            No promotional banners saved under /appConfig/ads or /appConfig/banners yet.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -312,6 +372,14 @@ export function MediaBannersModule({
                       className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-zinc-100 disabled:opacity-30"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleEditBanner(banner)}
+                      aria-label={`Edit banner ${banner.title}`}
+                      className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-amber-300"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"

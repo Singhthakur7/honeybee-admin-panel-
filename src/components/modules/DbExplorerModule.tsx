@@ -21,6 +21,9 @@ const EXPLORER_NODES: Array<{ key: NodeName; label: string }> = [
   { key: 'aiPersonas', label: '/aiPersonas' },
   { key: 'hostApplications', label: '/hostApplications' },
   { key: 'hostWithdrawals', label: '/hostWithdrawals' },
+  { key: 'hostEarnings', label: '/hostEarnings' },
+  { key: 'referralEarnings', label: '/referralEarnings' },
+  { key: 'ratings', label: '/ratings' },
   { key: 'violations', label: '/violations' },
 ];
 

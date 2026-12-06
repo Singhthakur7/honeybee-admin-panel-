@@ -6,6 +6,7 @@ import {
   Edit3,
   Package,
   Plus,
+  RotateCcw,
   Save,
   Trash2,
   TrendingUp,
@@ -28,6 +29,8 @@ function toDatetimeLocalValue(ts: number | null): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+const DEFAULT_SEVEN_LEVELS = ['20', '10', '5', '3', '2', '1', '0.5'];
 
 export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
   const { appConfig, saveMonetization, saveCoinPack, deleteCoinPack } = useFirebaseData();
@@ -82,7 +85,24 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
   const numericCoinsPerInr = Math.max(1, Number(coinsPerInr) || 10);
   const numericHostPayout = Math.min(100, Math.max(0, Number(hostPayoutPercent) || 0));
   const platformMargin = Math.max(0, 100 - numericHostPayout);
-  const levelSum = levels.reduce((acc, v) => acc + (Number(v) || 0), 0);
+  const levelSum = Number(levels.reduce((acc, v) => acc + (Number(v) || 0), 0).toFixed(2));
+
+  const handleAddLevel = () => {
+    setLevels((prev) => [...prev, '0.5']);
+  };
+
+  const handleRemoveLevel = (idx: number) => {
+    if (levels.length <= 1) {
+      toast('error', 'At least 1 referral level is required');
+      return;
+    }
+    setLevels((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleResetSevenLevels = () => {
+    setLevels([...DEFAULT_SEVEN_LEVELS]);
+    toast('info', 'Reset referral levels to 7-level Hive defaults [20, 10, 5, 3, 2, 1, 0.5]');
+  };
 
   const handleSaveEconomy = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -194,11 +214,11 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Monetization &amp; Economy
+            Monetization, Economy &amp; 7-Level Referral Engine
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Configure HoneyBee coin conversion rates, host payout share, 5-level agency commissions,
-            and recharge packs in{' '}
+            Configure HoneyBee coin conversion rates, host payout share, dynamic multi-level Hive
+            referral commissions, and recharge packs in{' '}
             <span className="font-mono text-zinc-300">/appConfig/monetization</span> &amp;{' '}
             <span className="font-mono text-zinc-300">/appConfig/coinPacks</span>.
           </p>
@@ -244,12 +264,12 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
         </div>
 
         <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-4">
-          <p className="text-xs text-zinc-500">5-Level Team Commission</p>
+          <p className="text-xs text-zinc-500">{levels.length}-Level Hive Commission</p>
           <p className="mt-1 font-mono text-lg font-bold text-zinc-100 tabular-nums">
-            {levelSum}% Total
+            {levelSum}% Total Payout
           </p>
-          <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
-            L1–L5: {levels.map((l) => `${l || 0}%`).join(' · ')}
+          <p className="mt-0.5 font-mono text-[11px] text-zinc-400 truncate">
+            {levels.map((l, i) => `L${i + 1}:${l || 0}%`).join(' · ')}
           </p>
         </div>
 
@@ -259,7 +279,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
             {packs.filter((p) => p.isActive).length} / {packs.length}
           </p>
           <p className="mt-0.5 text-[11px] text-zinc-400">
-            Min withdrawal ₹{minWithdrawalInr || 500} · Keep last {chatRetentionLimit || 10} msgs
+            Min withdrawal ₹{minWithdrawalInr || 500} · Rolling {chatRetentionLimit || 10}-msg limit
           </p>
         </div>
       </div>
@@ -298,7 +318,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-              Per Chat Message Charge (Coins)
+              Per Chat Message Charge (perMessageCoinCharge)
             </label>
             <input
               type="number"
@@ -311,7 +331,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-              Voice Call Rate (Coins / Min)
+              AI Profile &amp; Host Voice Call Rate (voiceCallCoinsPerMin)
             </label>
             <input
               type="number"
@@ -324,7 +344,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-              Video Call Rate (Coins / Min)
+              Match Swipe &amp; Video Call Rate (videoCallCoinsPerMin)
             </label>
             <input
               type="number"
@@ -337,7 +357,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-              Host Payout Share (%)
+              Host Payout Share % (hostPayoutPercent)
             </label>
             <input
               type="number"
@@ -351,7 +371,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-              AI Avatar Offline Host Share (%)
+              AI Avatar Offline Host Share % (aiAvatarHostSharePercent)
             </label>
             <input
               type="number"
@@ -365,7 +385,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-              Direct Host Referral Bonus (₹ INR)
+              Direct Host Referral Bonus ₹ (directHostReferralBonusInr)
             </label>
             <input
               type="number"
@@ -378,7 +398,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-              Minimum Host Withdrawal (₹ INR)
+              Minimum Host Withdrawal ₹ (minWithdrawalInr)
             </label>
             <input
               type="number"
@@ -391,7 +411,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-              Chat Thread Retention Limit (Msgs/Photos)
+              Rolling Chat &amp; Photo Auto-Delete Limit (chatRetentionLimit)
             </label>
             <input
               type="number"
@@ -403,32 +423,73 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
           </div>
         </div>
 
-        {/* 5-Level Referral Team Commission */}
-        <div className="space-y-3 rounded-xl border border-white/[0.07] bg-[#09090B] p-4">
+        {/* Dynamic 5 to 7+ Level Referral Team Commission Engine */}
+        <div className="space-y-3.5 rounded-xl border border-white/[0.07] bg-[#09090B] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-zinc-200">
-              Recurring Team Commission Percentages (Levels 1 – 5)
-            </p>
-            <span className="font-mono text-xs text-amber-400 tabular-nums">
-              Combined: {levelSum}%
-            </span>
+            <div>
+              <p className="text-xs font-semibold text-zinc-200">
+                Dynamic Multi-Level Hive Referral Commission Percentages (referralLevelPercents)
+              </p>
+              <p className="text-[11px] text-zinc-500">
+                Supports 5 to 7+ levels (default: [20, 10, 5, 3, 2, 1, 0.5] = 41.5% total)
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-lg border border-amber-500/30 bg-amber-500/12 px-2.5 py-1 font-mono text-xs font-semibold text-amber-300 tabular-nums">
+                Total Payout: {levelSum}% across {levels.length} levels
+              </span>
+              <button
+                type="button"
+                onClick={handleResetSevenLevels}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121216] px-2.5 py-1 text-xs font-medium text-zinc-300 hover:text-amber-400"
+              >
+                <RotateCcw className="h-3 w-3" />
+                7-Level Default
+              </button>
+              <button
+                type="button"
+                onClick={handleAddLevel}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/25"
+              >
+                <Plus className="h-3 w-3" />
+                Add Level
+              </button>
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
             {levels.map((val, idx) => (
-              <div key={idx}>
-                <label className="mb-1 block text-[11px] text-zinc-400">Level {idx + 1} (%)</label>
+              <div
+                key={idx}
+                className="rounded-lg border border-white/[0.06] bg-[#121216] p-2.5 space-y-1.5"
+              >
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-medium text-zinc-400">
+                    Level {idx + 1} (%)
+                  </label>
+                  {levels.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveLevel(idx)}
+                      aria-label={`Remove Level ${idx + 1}`}
+                      className="rounded p-0.5 text-zinc-500 hover:text-rose-400"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
                 <input
                   type="number"
                   min={0}
                   max={100}
-                  step="0.5"
+                  step="0.1"
                   value={val}
                   onChange={(e) => {
                     const next = [...levels];
                     next[idx] = e.target.value;
                     setLevels(next);
                   }}
-                  className="w-full rounded-lg border border-white/[0.08] bg-[#121216] px-3 py-2 font-mono text-sm text-zinc-100 tabular-nums focus:border-amber-500/60 focus:outline-none"
+                  className="w-full rounded-lg border border-white/[0.08] bg-[#09090B] px-2.5 py-1.5 font-mono text-sm text-zinc-100 tabular-nums focus:border-amber-500/60 focus:outline-none"
                 />
               </div>
             ))}
@@ -442,7 +503,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
             className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-amber-400 transition-colors disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
-            {savingEconomy ? 'Saving Economy...' : 'Save Economy & Referral Rates'}
+            {savingEconomy ? 'Saving Economy...' : 'Save Economy & Referral Engine'}
           </button>
         </div>
       </form>

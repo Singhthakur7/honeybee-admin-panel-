@@ -2,6 +2,8 @@ import { APP_CONFIG } from '../config';
 import type {
   AdminNotificationRecord,
   AiBotConfig,
+  AiPersona,
+  AnshikaVoiceConfig,
   AppCategory,
   AppConfig,
   AppThemeConfig,
@@ -9,10 +11,12 @@ import type {
   ChatGift,
   CoinPack,
   HostApplication,
+  HostEarningEntry,
   HostLevel,
   HostSettingsConfig,
   HostUpgradeTier,
   HostWithdrawal,
+  LedgerTxType,
   MediaItem,
   MonetizationConfig,
   NormalizedCall,
@@ -25,10 +29,12 @@ import type {
   PromoBanner,
   ReceptionistConfig,
   ReceptionistVoiceName,
+  ReferralEarningEntry,
   StoreItem,
   StoreItemRole,
   StoreItemType,
   TransactionCategory,
+  UserRatingReview,
   ViolationRecord,
 } from '../types/honybee';
 
@@ -140,10 +146,30 @@ function readNumber(obj: Record<string, unknown>, keys: string[]): number | null
   return null;
 }
 
+function readStringArray(val: unknown): string[] {
+  if (Array.isArray(val)) {
+    return val
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter((s) => s.length > 0);
+  }
+  if (typeof val === 'string' && val.trim()) {
+    return val
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+  }
+  if (isRecord(val)) {
+    return Object.values(val)
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter((s) => s.length > 0);
+  }
+  return [];
+}
+
 export function normalizeUser(uid: string, rawInput: unknown): NormalizedUser {
   const raw = isRecord(rawInput) ? rawInput : {};
   const nameKeys = ['name', 'fullName', 'displayName', 'username', 'email'];
-  const avatarKeys = ['photoUrl', 'profilePhoto', 'profileImage', 'avatar', 'imageUrl'];
+  const avatarKeys = ['photoUrl', 'photoURL', 'profilePhoto', 'profileImage', 'avatar', 'imageUrl'];
   const coinKeys = ['coins', 'walletCoins', 'wallet', 'balance'];
 
   const name = readString(raw, nameKeys, 'Unnamed User');
@@ -160,8 +186,20 @@ export function normalizeUser(uid: string, rawInput: unknown): NormalizedUser {
 
   const isBanned = Boolean(raw.isBanned ?? raw.banned ?? raw.isBlocked ?? false);
   const isVerified = Boolean(raw.isVerified ?? raw.verified ?? false);
-  const isAiBot = Boolean(raw.isAiBot ?? raw.aiBot ?? false);
-  const isHost = Boolean(raw.isHost ?? raw.host ?? false);
+  const emailVerified = Boolean(raw.emailVerified ?? raw.isEmailVerified ?? isVerified ?? false);
+  const isAiBot = Boolean(
+    raw.isAiBot ??
+      raw.aiBot ??
+      (typeof raw.role === 'string' && raw.role.toLowerCase() === 'ai_bot') ??
+      false
+  );
+  const isHost = Boolean(
+    raw.isHost ??
+      raw.host ??
+      raw.isVerifiedHost ??
+      (typeof raw.role === 'string' && raw.role.toLowerCase() === 'host') ??
+      false
+  );
   const isVerifiedHost = Boolean(
     raw.isVerifiedHost ?? raw.verifiedHost ?? raw.greenTick ?? false
   );
@@ -171,13 +209,26 @@ export function normalizeUser(uid: string, rawInput: unknown): NormalizedUser {
       ? rawHostLevel
       : 'Bronze';
   const starRating = readNumber(raw, ['starRating', 'rating']) ?? 5.0;
-  const aiAvatarEnabled = Boolean(raw.aiAvatarEnabled ?? false);
-  const todayEarnedCoins =
-    readNumber(raw, ['todayEarnedCoins', 'todayEarningsCoins', 'dailyEarnedCoins']) ?? 0;
-  const lifetimeEarnedCoins =
-    readNumber(raw, ['lifetimeEarnedCoins', 'totalEarnedCoins', 'earnedCoins']) ?? 0;
+  const ratingCount = readNumber(raw, ['ratingCount', 'reviewCount', 'totalRatings']) ?? 0;
+
+  const rawAvatarMode = readString(raw, ['aiAvatarMode'], '').toLowerCase();
+  const aiAvatarEnabled = Boolean(
+    raw.aiAvatarEnabled ?? (rawAvatarMode === 'auto' || (isHost && rawAvatarMode !== 'manual'))
+  );
+  const aiAvatarMode: 'auto' | 'manual' =
+    rawAvatarMode === 'manual' ? 'manual' : aiAvatarEnabled || rawAvatarMode === 'auto' ? 'auto' : 'manual';
+
+  const hostEarnedCoins =
+    readNumber(raw, ['hostEarnedCoins', 'todayEarnedCoins', 'todayEarningsCoins', 'dailyEarnedCoins']) ?? 0;
+  const hostTotalEarnedCoins =
+    readNumber(raw, ['hostTotalEarnedCoins', 'lifetimeEarnedCoins', 'totalEarnedCoins', 'earnedCoins']) ??
+    hostEarnedCoins;
+  const referralEarnedInr =
+    readNumber(raw, ['referralEarnedInr', 'referralWalletInr']) ?? 0;
   const hostWalletInr =
-    readNumber(raw, ['hostWalletInr', 'withdrawableInr', 'earningsInr']) ?? 0;
+    readNumber(raw, ['hostWalletInr', 'withdrawableInr', 'earningsInr']) ?? referralEarnedInr;
+
+  const referredByUid = readString(raw, ['referredByUid', 'referredByHostUid', 'referredBy', 'invitedBy']);
 
   const age = readNumber(raw, ['age']);
   const createdAt =
@@ -198,6 +249,7 @@ export function normalizeUser(uid: string, rawInput: unknown): NormalizedUser {
     name,
     nameKey: detectExistingKey(raw, ['name', 'fullName', 'displayName', 'username'], 'name'),
     email: readString(raw, ['email', 'emailAddress']),
+    emailVerified,
     phone: readString(raw, ['phone', 'phoneNumber', 'mobile']),
     bio: readString(raw, ['bio', 'about', 'description']),
     age: age !== null && age > 0 && age < 120 ? Math.round(age) : null,
@@ -211,17 +263,25 @@ export function normalizeUser(uid: string, rawInput: unknown): NormalizedUser {
     banReason: readString(raw, ['banReason', 'blockReason']),
     isVerified,
     isAiBot,
+    role: readString(raw, ['role'], isAiBot ? 'ai_bot' : isHost ? 'host' : 'user'),
+    tags: readStringArray(raw.tags ?? raw.categories),
     isHost,
     isVerifiedHost,
-    hostTier: readString(raw, ['hostTier', 'tier']),
+    hostTier: readString(raw, ['hostTier', 'tier'], isHost ? 'tier_1' : ''),
     hostLevel,
     starRating,
+    ratingCount,
     aiAvatarEnabled,
-    todayEarnedCoins,
-    lifetimeEarnedCoins,
+    aiAvatarMode,
+    todayEarnedCoins: hostEarnedCoins,
+    lifetimeEarnedCoins: hostTotalEarnedCoins,
+    hostEarnedCoins,
+    hostTotalEarnedCoins,
     hostWalletInr,
+    referralEarnedInr,
     referralCode: readString(raw, ['referralCode', 'myReferralCode', 'inviteCode']),
-    referredBy: readString(raw, ['referredBy', 'invitedBy']),
+    referredBy: referredByUid,
+    referredByUid,
     oneSignalSubId: readString(raw, ['oneSignalSubId', 'oneSignalId', 'playerId', 'fcmToken']),
     createdAt,
     lastSeen,
@@ -374,7 +434,6 @@ export function normalizeChatsAndUserChats(
     }
   }
 
-  // Merge /userChats/{uid}/{otherUidOrChatId}
   if (isRecord(rawUserChats)) {
     for (const [ownerUid, userEntry] of Object.entries(rawUserChats)) {
       if (!isRecord(userEntry)) continue;
@@ -506,33 +565,108 @@ function classifyTransaction(
   rawType: string,
   reason: string,
   amount: number
-): { category: TransactionCategory; isDebit: boolean } {
+): { category: TransactionCategory; ledgerType: LedgerTxType; isDebit: boolean } {
+  const rt = rawType.toLowerCase();
   const combined = `${rawType} ${reason}`.toLowerCase();
+
+  let ledgerType: LedgerTxType = 'other';
+  if (
+    rt === 'recharge' ||
+    combined.includes('recharge') ||
+    combined.includes('pack') ||
+    combined.includes('purchase_coins')
+  ) {
+    ledgerType = 'recharge';
+  } else if (
+    rt === 'ai_avatar_earning' ||
+    combined.includes('ai_avatar') ||
+    combined.includes('ai avatar') ||
+    combined.includes('offline host')
+  ) {
+    ledgerType = 'ai_avatar_earning';
+  } else if (
+    rt === 'host_earning' ||
+    combined.includes('host_earning') ||
+    combined.includes('host earning')
+  ) {
+    ledgerType = 'host_earning';
+  } else if (
+    rt === 'referral_commission' ||
+    combined.includes('referral_commission') ||
+    combined.includes('level commission') ||
+    combined.includes('team commission')
+  ) {
+    ledgerType = 'referral_commission';
+  } else if (
+    rt === 'referral_bonus' ||
+    rt === 'host_referral_bonus' ||
+    combined.includes('referral') ||
+    combined.includes('invite')
+  ) {
+    ledgerType = 'referral_bonus';
+  } else if (rt === 'gift' || combined.includes('gift')) {
+    ledgerType = 'gift';
+  } else if (
+    rt === 'voice_call' ||
+    rt === 'video_call' ||
+    combined.includes('call')
+  ) {
+    ledgerType = 'voice_call';
+  } else if (
+    rt === 'store_purchase' ||
+    combined.includes('store') ||
+    combined.includes('frame') ||
+    combined.includes('boost') ||
+    combined.includes('green_tick')
+  ) {
+    ledgerType = 'store_purchase';
+  } else if (rt === 'withdrawal' || combined.includes('withdrawal') || combined.includes('payout')) {
+    ledgerType = 'withdrawal';
+  } else if (
+    rt === 'chat_spend' ||
+    combined.includes('chat') ||
+    combined.includes('message')
+  ) {
+    ledgerType = 'chat_spend';
+  } else if (combined.includes('admin')) {
+    ledgerType = 'admin';
+  }
+
   if (combined.includes('admin')) {
     const isDebit =
       amount < 0 ||
       combined.includes('debit') ||
       combined.includes('deduct') ||
       combined.includes('remove');
-    return { category: 'admin', isDebit };
+    return { category: 'admin', ledgerType, isDebit };
   }
-  if (combined.includes('referral') || combined.includes('invite')) {
-    return { category: 'referral', isDebit: amount < 0 };
+  if (
+    ledgerType === 'referral_bonus' ||
+    ledgerType === 'referral_commission' ||
+    combined.includes('referral') ||
+    combined.includes('invite')
+  ) {
+    return { category: 'referral', ledgerType, isDebit: amount < 0 };
   }
   if (combined.includes('bonus') || combined.includes('welcome') || combined.includes('reward')) {
-    return { category: 'bonus', isDebit: amount < 0 };
+    return { category: 'bonus', ledgerType, isDebit: amount < 0 };
   }
   if (
     amount < 0 ||
+    ledgerType === 'chat_spend' ||
+    ledgerType === 'gift' ||
+    ledgerType === 'voice_call' ||
+    ledgerType === 'store_purchase' ||
+    ledgerType === 'withdrawal' ||
     combined.includes('debit') ||
     combined.includes('spend') ||
     combined.includes('deduct') ||
     combined.includes('call') ||
     combined.includes('gift')
   ) {
-    return { category: 'debit', isDebit: true };
+    return { category: 'debit', ledgerType, isDebit: true };
   }
-  return { category: 'credit', isDebit: false };
+  return { category: 'credit', ledgerType, isDebit: false };
 }
 
 function parseSingleTransaction(
@@ -542,10 +676,11 @@ function parseSingleTransaction(
   fallbackUid = ''
 ): NormalizedTransaction {
   const uid = readString(val, ['uid', 'userId', 'userUid', 'ownerUid'], fallbackUid);
-  const rawAmount = readNumber(val, ['amount', 'coins', 'delta', 'value']) ?? 0;
+  const rawAmount = readNumber(val, ['amount', 'coins', 'delta', 'value', 'amountInr']) ?? 0;
+  const amountInr = readNumber(val, ['amountInr', 'inr', 'inrAmount']);
   const rawType = readString(val, ['type', 'txType', 'transactionType', 'kind'], 'credit');
   const reason = readString(val, ['reason', 'description', 'title', 'note', 'message'], rawType);
-  const { category, isDebit } = classifyTransaction(rawType, reason, rawAmount);
+  const { category, ledgerType, isDebit } = classifyTransaction(rawType, reason, rawAmount);
   const timestamp =
     parseTimestamp(val.timestamp) ??
     parseTimestamp(val.createdAt) ??
@@ -557,8 +692,10 @@ function parseSingleTransaction(
     id,
     uid,
     amount: Math.abs(rawAmount),
+    amountInr,
     isDebit,
     category,
+    ledgerType,
     rawType,
     reason,
     timestamp,
@@ -577,6 +714,7 @@ export function normalizeTransactions(rawTx: unknown): NormalizedTransaction[] {
     const looksDirect =
       'amount' in val ||
       'coins' in val ||
+      'amountInr' in val ||
       'type' in val ||
       'reason' in val ||
       'description' in val ||
@@ -639,7 +777,6 @@ function parseCallNode(
         raw: val,
       });
     } else {
-      // Nested /callLogs/{uid}/{callId} or /callHistory/{uid}/{callId}
       for (const [subId, subVal] of Object.entries(val)) {
         if (!isRecord(subVal)) continue;
         const rawType = readString(subVal, ['callType', 'type', 'mode'], 'voice').toLowerCase();
@@ -819,7 +956,7 @@ export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
   hostPayoutPercent: 36,
   aiAvatarHostSharePercent: 50,
   directHostReferralBonusInr: 100,
-  referralLevelPercents: [20, 10, 5, 3, 2],
+  referralLevelPercents: [20, 10, 5, 3, 2, 1, 0.5],
   minWithdrawalInr: 500,
   chatRetentionLimit: 10,
 };
@@ -834,10 +971,46 @@ export const DEFAULT_STARTER_GIFTS: ChatGift[] = [
 ];
 
 export const DEFAULT_HOST_UPGRADE_TIERS: HostUpgradeTier[] = [
-  { id: 'starter', name: 'Starter', feeInr: 590, isActive: true },
-  { id: 'pro', name: 'Pro', feeInr: 5000, isActive: true },
-  { id: 'elite', name: 'Elite', feeInr: 10000, isActive: true },
-  { id: 'master', name: 'Master', feeInr: 50000, isActive: true },
+  {
+    id: 'tier_1',
+    name: 'Starter Bee',
+    priceInr: 590,
+    feeInr: 590,
+    unlockedReferralLevels: 1,
+    monthlyPayoutCapInr: 15000,
+    benefits: ['Verified Green Tick', 'AI Offline Avatar', 'Level 1 Referral Commissions (20%)'],
+    isActive: true,
+  },
+  {
+    id: 'tier_2',
+    name: 'Pro Bee',
+    priceInr: 5000,
+    feeInr: 5000,
+    unlockedReferralLevels: 3,
+    monthlyPayoutCapInr: 50000,
+    benefits: ['Unlock Levels 1–3 Hive Commissions', 'Priority Discovery Placement', '₹50,000 Monthly Payout Cap'],
+    isActive: true,
+  },
+  {
+    id: 'tier_3',
+    name: 'Elite Bee',
+    priceInr: 10000,
+    feeInr: 10000,
+    unlockedReferralLevels: 5,
+    monthlyPayoutCapInr: 150000,
+    benefits: ['Unlock Levels 1–5 Hive Commissions', 'VIP Crown Frame', '₹1,50,000 Monthly Payout Cap'],
+    isActive: true,
+  },
+  {
+    id: 'tier_4',
+    name: 'Queen Bee Master',
+    priceInr: 50000,
+    feeInr: 50000,
+    unlockedReferralLevels: 7,
+    monthlyPayoutCapInr: 500000,
+    benefits: ['Unlock All 7 Levels Hive Commissions', 'Top Swipe Deck Spotlight', '₹5,00,000 Monthly Payout Cap'],
+    isActive: true,
+  },
 ];
 
 export const DEFAULT_HOST_SETTINGS: HostSettingsConfig = {
@@ -846,6 +1019,7 @@ export const DEFAULT_HOST_SETTINGS: HostSettingsConfig = {
   totalRegistrationFeeInr: 590,
   upiOrPaymentInstructions: 'Pay via UPI and upload payment screenshot with UTR reference.',
   aiHostEngagementEnabled: true,
+  maxEngagementCoinsPerHost: 500,
   upgradeTiers: DEFAULT_HOST_UPGRADE_TIERS,
 };
 
@@ -855,6 +1029,13 @@ export const DEFAULT_RECEPTIONIST_CONFIG: ReceptionistConfig = {
   voiceName: 'Kore',
   maxSessionSeconds: 180,
   customNotes: '',
+};
+
+export const DEFAULT_ANSHIKA_CONFIG: AnshikaVoiceConfig = {
+  enabled: true,
+  assistantName: 'Anshika',
+  voiceName: 'Kore',
+  customExtraKnowledge: '',
 };
 
 export const DEFAULT_APP_CONFIG: Omit<AppConfig, 'raw'> = {
@@ -870,9 +1051,12 @@ export const DEFAULT_APP_CONFIG: Omit<AppConfig, 'raw'> = {
   supportEmail: 'support@honeybee.com',
   supportWhatsapp: '',
   privacyPolicyUrl: '',
+  groqApiKey: '',
   banners: [],
+  ads: [],
   aiBot: DEFAULT_AI_BOT_CONFIG,
   receptionist: DEFAULT_RECEPTIONIST_CONFIG,
+  anshika: DEFAULT_ANSHIKA_CONFIG,
   theme: DEFAULT_THEME_CONFIG,
   categories: [],
   monetization: DEFAULT_MONETIZATION_CONFIG,
@@ -904,10 +1088,16 @@ function normalizeMonetizationNode(rawNode: unknown, rootRaw: Record<string, unk
   let levels = DEFAULT_MONETIZATION_CONFIG.referralLevelPercents;
   if (Array.isArray(raw.referralLevelPercents)) {
     const parsed = raw.referralLevelPercents.map((v) => Number(v)).filter((n) => Number.isFinite(n));
-    if (parsed.length === 5) levels = parsed;
+    if (parsed.length > 0) levels = parsed;
   } else if (isRecord(raw.referralLevelPercents)) {
-    const arr = [0, 1, 2, 3, 4].map((i) => Number((raw.referralLevelPercents as Record<string, unknown>)[i]));
-    if (arr.every((n) => Number.isFinite(n))) levels = arr;
+    const keys = Object.keys(raw.referralLevelPercents)
+      .map((k) => Number(k))
+      .filter((n) => Number.isFinite(n))
+      .sort((a, b) => a - b);
+    const arr = keys
+      .map((k) => Number((raw.referralLevelPercents as Record<string, unknown>)[String(k)]))
+      .filter((n) => Number.isFinite(n));
+    if (arr.length > 0) levels = arr;
   }
   return {
     coinsPerInr: readNumber(raw, ['coinsPerInr']) ?? DEFAULT_MONETIZATION_CONFIG.coinsPerInr,
@@ -998,32 +1188,38 @@ function normalizeStoreItemsNode(rawNode: unknown): StoreItem[] {
   return list.sort((a, b) => a.coinPrice - b.coinPrice);
 }
 
+function parseSingleUpgradeTier(id: string, rec: Record<string, unknown>, idx: number): HostUpgradeTier {
+  const price = readNumber(rec, ['priceInr', 'feeInr', 'fee', 'price']) ?? 590;
+  return {
+    id: readString(rec, ['id'], id || `tier_${idx + 1}`),
+    name: readString(rec, ['name', 'title'], `Tier ${idx + 1}`),
+    priceInr: price,
+    feeInr: price,
+    unlockedReferralLevels:
+      readNumber(rec, ['unlockedReferralLevels', 'referralLevels', 'levels']) ??
+      Math.min(7, idx * 2 + 1),
+    monthlyPayoutCapInr:
+      readNumber(rec, ['monthlyPayoutCapInr', 'payoutCapInr', 'monthlyCapInr']) ?? 50000,
+    benefits: readStringArray(rec.benefits),
+    isActive: rec.isActive !== false,
+  };
+}
+
 function normalizeHostSettingsNode(rawNode: unknown): HostSettingsConfig {
   const raw = isRecord(rawNode) ? rawNode : {};
   let upgradeTiers: HostUpgradeTier[] = DEFAULT_HOST_UPGRADE_TIERS;
-  if (Array.isArray(raw.upgradeTiers)) {
-    const parsed = raw.upgradeTiers
+  const rawTiersSource = raw.tiers ?? raw.upgradeTiers;
+
+  if (Array.isArray(rawTiersSource)) {
+    const parsed = rawTiersSource
       .filter((t): t is Record<string, unknown> => isRecord(t))
-      .map((t, idx) => ({
-        id: readString(t, ['id'], `tier_${idx}`),
-        name: readString(t, ['name'], `Tier ${idx + 1}`),
-        feeInr: readNumber(t, ['feeInr', 'priceInr', 'fee']) ?? 0,
-        isActive: t.isActive !== false,
-      }));
+      .map((t, idx) => parseSingleUpgradeTier(readString(t, ['id'], `tier_${idx + 1}`), t, idx));
     if (parsed.length > 0) upgradeTiers = parsed;
-  } else if (isRecord(raw.upgradeTiers)) {
-    const parsed = Object.entries(raw.upgradeTiers)
+  } else if (isRecord(rawTiersSource)) {
+    const parsed = Object.entries(rawTiersSource)
       .filter(([, t]) => isRecord(t))
-      .map(([id, t]) => {
-        const rec = t as Record<string, unknown>;
-        return {
-          id,
-          name: readString(rec, ['name'], id),
-          feeInr: readNumber(rec, ['feeInr', 'priceInr', 'fee']) ?? 0,
-          isActive: rec.isActive !== false,
-        };
-      })
-      .sort((a, b) => a.feeInr - b.feeInr);
+      .map(([id, t], idx) => parseSingleUpgradeTier(id, t as Record<string, unknown>, idx))
+      .sort((a, b) => a.priceInr - b.priceInr);
     if (parsed.length > 0) upgradeTiers = parsed;
   }
 
@@ -1043,6 +1239,9 @@ function normalizeHostSettingsNode(rawNode: unknown): HostSettingsConfig {
       DEFAULT_HOST_SETTINGS.upiOrPaymentInstructions
     ),
     aiHostEngagementEnabled: raw.aiHostEngagementEnabled !== false,
+    maxEngagementCoinsPerHost:
+      readNumber(raw, ['maxEngagementCoinsPerHost', 'maxEngagementCoins']) ??
+      DEFAULT_HOST_SETTINGS.maxEngagementCoinsPerHost,
     upgradeTiers,
   };
 }
@@ -1074,6 +1273,59 @@ export function normalizePersonaGalleries(rawNode: unknown): Record<string, Pers
   return map;
 }
 
+export function normalizeAiPersonas(rawAiPersonas: unknown, rawUsers: unknown): AiPersona[] {
+  const galleries = normalizePersonaGalleries(rawAiPersonas);
+  const userObj = isRecord(rawUsers) ? rawUsers : {};
+  const personaObj = isRecord(rawAiPersonas) ? rawAiPersonas : {};
+  const validVoices: ReceptionistVoiceName[] = ['Kore', 'Aoede', 'Puck', 'Charon', 'Fenrir'];
+
+  const botIds = new Set<string>(Object.keys(personaObj));
+  for (const [uid, uVal] of Object.entries(userObj)) {
+    if (isRecord(uVal) && (uVal.isAiBot === true || uVal.role === 'ai_bot')) {
+      botIds.add(uid);
+    }
+  }
+
+  const list: AiPersona[] = [];
+  for (const botId of botIds) {
+    const pRaw = isRecord(personaObj[botId]) ? (personaObj[botId] as Record<string, unknown>) : {};
+    const uRaw = isRecord(userObj[botId]) ? (userObj[botId] as Record<string, unknown>) : {};
+    const merged: Record<string, unknown> = { ...uRaw, ...pRaw };
+
+    const rawPhoto = readString(merged, [
+      'photoUrl',
+      'photoURL',
+      'avatar',
+      'profilePhoto',
+      'imageUrl',
+    ]);
+    const rawVoice = readString(merged, ['voiceName', 'voice'], 'Kore') as ReceptionistVoiceName;
+
+    list.push({
+      id: botId,
+      name: readString(merged, ['name', 'displayName', 'fullName'], `AI Companion ${botId.slice(0, 6)}`),
+      age: readNumber(merged, ['age']) ?? 22,
+      gender: readString(merged, ['gender'], 'Female'),
+      bio: readString(merged, ['bio', 'about', 'subtitle']),
+      personaPrompt: readString(
+        merged,
+        ['personaPrompt', 'systemPrompt', 'prompt', 'personality'],
+        'Warm, playful, engaging Hinglish companion.'
+      ),
+      tags: readStringArray(merged.tags ?? merged.categories),
+      voiceName: validVoices.includes(rawVoice) ? rawVoice : 'Kore',
+      photoUrl: isSafeHttpUrl(rawPhoto) ? rawPhoto : '',
+      isOnline: merged.isOnline !== false,
+      isActive: merged.isActive !== false && merged.enabled !== false,
+      gallery: galleries[botId] ?? [],
+      createdAt: parseTimestamp(merged.createdAt) ?? parseTimestamp(merged.updatedAt),
+      raw: merged,
+    });
+  }
+
+  return list.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function normalizeHostApplications(rawNode: unknown): HostApplication[] {
   if (!isRecord(rawNode)) return [];
   const list: HostApplication[] = [];
@@ -1085,19 +1337,38 @@ export function normalizeHostApplications(rawNode: unknown): HostApplication[] {
     const rawType = readString(val, ['type', 'applicationType'], 'onboarding').toLowerCase();
     const type: HostApplication['type'] =
       rawType.includes('tier') || rawType.includes('upgrade') ? 'tier_upgrade' : 'onboarding';
-    const rawShot = readString(val, ['screenshotUrl', 'paymentScreenshot', 'proofUrl', 'imageUrl']);
+    const rawShot = readString(val, [
+      'screenshotUrl',
+      'paymentScreenshot',
+      'receiptUrl',
+      'proofUrl',
+      'imageUrl',
+    ]);
+    const targetTier = readString(val, ['targetTier', 'requestedTier', 'tier', 'hostTier'], 'tier_1');
+    const referredByUid = readString(val, ['referredByUid', 'referredByHostUid', 'referrerUid']);
+    const referredByCode = readString(val, ['referredByCode', 'referralCode', 'referredBy']);
+    const rejectionReason = readString(val, ['rejectionReason', 'adminNote', 'note', 'reason']);
+
     list.push({
       id,
       uid: readString(val, ['uid', 'userId', 'applicantUid']),
       userName: readString(val, ['userName', 'name', 'applicantName']),
+      gender: readString(val, ['gender']),
+      phone: readString(val, ['phone', 'phoneNumber', 'mobile']),
+      bio: readString(val, ['bio', 'about']),
       type,
-      requestedTier: readString(val, ['requestedTier', 'tier', 'hostTier'], 'Starter'),
-      amountInr: readNumber(val, ['amountInr', 'feeInr', 'amount']) ?? 590,
+      requestedTier: targetTier,
+      targetTier,
+      amountInr: readNumber(val, ['amountInr', 'feeInr', 'amount', 'priceInr']) ?? 590,
       paymentRef: readString(val, ['paymentRef', 'utr', 'transactionId', 'upiRef']),
       screenshotUrl: isSafeHttpUrl(rawShot) ? rawShot : '',
-      referredByHostUid: readString(val, ['referredByHostUid', 'referredBy', 'referrerUid']),
+      referredByHostUid: referredByUid || referredByCode,
+      referredByUid,
+      referredByCode,
+      bonusCredited: Boolean(val.bonusCredited ?? false),
       status,
-      adminNote: readString(val, ['adminNote', 'note', 'reason']),
+      adminNote: rejectionReason,
+      rejectionReason,
       createdAt: parseTimestamp(val.createdAt) ?? parseTimestamp(val.timestamp),
       updatedAt: parseTimestamp(val.updatedAt),
       raw: val,
@@ -1118,6 +1389,9 @@ export function normalizeHostWithdrawals(rawNode: unknown): HostWithdrawal[] {
         : rawStatus === 'rejected'
           ? 'rejected'
           : 'pending';
+    const payoutRef = readString(val, ['payoutRef', 'utr', 'transactionRef', 'adminNote']);
+    const rejectionReason = readString(val, ['rejectionReason', 'adminNote', 'note']);
+
     list.push({
       id,
       uid: readString(val, ['uid', 'userId', 'hostUid']),
@@ -1127,13 +1401,141 @@ export function normalizeHostWithdrawals(rawNode: unknown): HostWithdrawal[] {
       upiId: readString(val, ['upiId', 'upi', 'vpa']),
       bankDetails: readString(val, ['bankDetails', 'bankAccount', 'accountDetails']),
       status,
-      adminNote: readString(val, ['adminNote', 'note', 'payoutRef']),
+      payoutRef,
+      rejectionReason,
+      adminNote: payoutRef || rejectionReason,
+      balanceDeducted: Boolean(val.balanceDeducted ?? val.preDeducted ?? false),
+      balanceRestored: Boolean(val.balanceRestored ?? false),
+      paidAt: parseTimestamp(val.paidAt),
       createdAt: parseTimestamp(val.createdAt) ?? parseTimestamp(val.timestamp),
       updatedAt: parseTimestamp(val.updatedAt),
       raw: val,
     });
   }
   return list.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+}
+
+export function normalizeUserRatings(rawNode: unknown): Record<string, UserRatingReview[]> {
+  if (!isRecord(rawNode)) return {};
+  const map: Record<string, UserRatingReview[]> = {};
+  for (const [targetUid, subNode] of Object.entries(rawNode)) {
+    if (!isRecord(subNode)) continue;
+    const reviews: UserRatingReview[] = [];
+    for (const [revId, val] of Object.entries(subNode)) {
+      if (!isRecord(val)) continue;
+      const stars = readNumber(val, ['stars', 'rating', 'score']);
+      if (stars === null) continue;
+      reviews.push({
+        id: revId,
+        targetUid,
+        reviewerUid: readString(val, ['reviewerUid', 'fromUid', 'uid', 'userId'], revId),
+        reviewerName: readString(val, ['reviewerName', 'fromName', 'userName', 'name'], 'User'),
+        stars: Math.min(5, Math.max(1, stars)),
+        comment: readString(val, ['comment', 'review', 'text', 'feedback']),
+        timestamp: parseTimestamp(val.timestamp) ?? parseTimestamp(val.createdAt),
+      });
+    }
+    reviews.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
+    map[targetUid] = reviews;
+  }
+  return map;
+}
+
+export function normalizeReferralEarnings(rawNode: unknown): ReferralEarningEntry[] {
+  if (!isRecord(rawNode)) return [];
+  const entries: ReferralEarningEntry[] = [];
+
+  for (const [uid, userNode] of Object.entries(rawNode)) {
+    if (!isRecord(userNode)) continue;
+    for (const [dateOrId, subVal] of Object.entries(userNode)) {
+      if (!isRecord(subVal)) continue;
+      const looksDirect =
+        'amountInr' in subVal ||
+        'amount' in subVal ||
+        'coins' in subVal ||
+        'level' in subVal ||
+        'fromUid' in subVal;
+      if (looksDirect) {
+        entries.push({
+          id: `${uid}_${dateOrId}`,
+          uid,
+          dateKey: readString(subVal, ['dateKey', 'date'], dateOrId),
+          fromUid: readString(subVal, ['fromUid', 'sourceUid', 'referredUid']),
+          fromName: readString(subVal, ['fromName', 'sourceName', 'referredName']),
+          level: readNumber(subVal, ['level']) ?? 1,
+          amountInr: readNumber(subVal, ['amountInr', 'amount', 'inr']) ?? 0,
+          coins: readNumber(subVal, ['coins']) ?? 0,
+          type: readString(subVal, ['type'], 'referral'),
+          reason: readString(subVal, ['reason', 'note', 'description'], 'Referral earning'),
+          timestamp: parseTimestamp(subVal.timestamp) ?? parseTimestamp(subVal.createdAt),
+        });
+      } else {
+        for (const [entryId, leafVal] of Object.entries(subVal)) {
+          if (!isRecord(leafVal)) continue;
+          entries.push({
+            id: `${uid}_${dateOrId}_${entryId}`,
+            uid,
+            dateKey: dateOrId,
+            fromUid: readString(leafVal, ['fromUid', 'sourceUid', 'referredUid']),
+            fromName: readString(leafVal, ['fromName', 'sourceName', 'referredName']),
+            level: readNumber(leafVal, ['level']) ?? 1,
+            amountInr: readNumber(leafVal, ['amountInr', 'amount', 'inr']) ?? 0,
+            coins: readNumber(leafVal, ['coins']) ?? 0,
+            type: readString(leafVal, ['type'], 'referral'),
+            reason: readString(leafVal, ['reason', 'note', 'description'], 'Referral earning'),
+            timestamp: parseTimestamp(leafVal.timestamp) ?? parseTimestamp(leafVal.createdAt),
+          });
+        }
+      }
+    }
+  }
+
+  return entries.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
+}
+
+export function normalizeHostEarnings(rawNode: unknown): HostEarningEntry[] {
+  if (!isRecord(rawNode)) return [];
+  const entries: HostEarningEntry[] = [];
+
+  for (const [uid, userNode] of Object.entries(rawNode)) {
+    if (!isRecord(userNode)) continue;
+    for (const [dateOrId, subVal] of Object.entries(userNode)) {
+      if (!isRecord(subVal)) continue;
+      const looksDirect =
+        'coinsEarned' in subVal ||
+        'coins' in subVal ||
+        'aiOfflineCoins' in subVal ||
+        'amountInr' in subVal;
+      if (looksDirect) {
+        entries.push({
+          id: `${uid}_${dateOrId}`,
+          uid,
+          dateKey: readString(subVal, ['dateKey', 'date'], dateOrId),
+          coinsEarned: readNumber(subVal, ['coinsEarned', 'coins', 'totalCoins']) ?? 0,
+          aiOfflineCoins: readNumber(subVal, ['aiOfflineCoins', 'aiAvatarCoins']) ?? 0,
+          amountInr: readNumber(subVal, ['amountInr', 'inr']) ?? 0,
+          source: readString(subVal, ['source', 'type'], 'host_earning'),
+          timestamp: parseTimestamp(subVal.timestamp) ?? parseTimestamp(subVal.createdAt),
+        });
+      } else {
+        for (const [entryId, leafVal] of Object.entries(subVal)) {
+          if (!isRecord(leafVal)) continue;
+          entries.push({
+            id: `${uid}_${dateOrId}_${entryId}`,
+            uid,
+            dateKey: dateOrId,
+            coinsEarned: readNumber(leafVal, ['coinsEarned', 'coins', 'totalCoins']) ?? 0,
+            aiOfflineCoins: readNumber(leafVal, ['aiOfflineCoins', 'aiAvatarCoins']) ?? 0,
+            amountInr: readNumber(leafVal, ['amountInr', 'inr']) ?? 0,
+            source: readString(leafVal, ['source', 'type'], 'host_earning'),
+            timestamp: parseTimestamp(leafVal.timestamp) ?? parseTimestamp(leafVal.createdAt),
+          });
+        }
+      }
+    }
+  }
+
+  return entries.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
 }
 
 export function normalizeViolations(rawNode: unknown): ViolationRecord[] {
@@ -1163,50 +1565,64 @@ export function normalizeViolations(rawNode: unknown): ViolationRecord[] {
   return list.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
 }
 
-export function normalizeAppConfig(rawCfg: unknown): AppConfig {
-  const raw = isRecord(rawCfg) ? rawCfg : {};
-  const bannersList: PromoBanner[] = [];
-
-  if (Array.isArray(raw.banners)) {
-    raw.banners.forEach((item, index) => {
+function parsePromoBannersNode(rawNode: unknown): PromoBanner[] {
+  const list: PromoBanner[] = [];
+  if (Array.isArray(rawNode)) {
+    rawNode.forEach((item, index) => {
       if (!isRecord(item)) return;
       const imageUrl = readString(item, ['imageUrl', 'url', 'image']);
       if (!isSafeHttpUrl(imageUrl)) return;
-      bannersList.push({
-        id: readString(item, ['id'], `banner_${index}`),
-        title: readString(item, ['title', 'name'], `Banner ${index + 1}`),
+      const link = readString(item, ['targetLink', 'actionUrl', 'link', 'urlLink']);
+      list.push({
+        id: readString(item, ['id'], `ad_${index}`),
+        title: readString(item, ['title', 'name'], `Promo Ad ${index + 1}`),
         imageUrl,
-        actionUrl: readString(item, ['actionUrl', 'link', 'urlLink']),
+        actionUrl: link,
+        targetLink: link,
         isActive: item.isActive !== false && item.active !== false,
-        order: readNumber(item, ['order', 'priority']) ?? index,
+        order: readNumber(item, ['order', 'priority', 'sortOrder']) ?? index,
         createdAt: parseTimestamp(item.createdAt) ?? Date.now(),
       });
     });
-  } else if (isRecord(raw.banners)) {
-    Object.entries(raw.banners).forEach(([id, item], index) => {
+  } else if (isRecord(rawNode)) {
+    Object.entries(rawNode).forEach(([id, item], index) => {
       if (!isRecord(item)) return;
       const imageUrl = readString(item, ['imageUrl', 'url', 'image']);
       if (!isSafeHttpUrl(imageUrl)) return;
-      bannersList.push({
+      const link = readString(item, ['targetLink', 'actionUrl', 'link', 'urlLink']);
+      list.push({
         id,
-        title: readString(item, ['title', 'name'], `Banner ${index + 1}`),
+        title: readString(item, ['title', 'name'], `Promo Ad ${index + 1}`),
         imageUrl,
-        actionUrl: readString(item, ['actionUrl', 'link', 'urlLink']),
+        actionUrl: link,
+        targetLink: link,
         isActive: item.isActive !== false && item.active !== false,
-        order: readNumber(item, ['order', 'priority']) ?? index,
+        order: readNumber(item, ['order', 'priority', 'sortOrder']) ?? index,
         createdAt: parseTimestamp(item.createdAt) ?? Date.now(),
       });
     });
   }
+  return list.sort((a, b) => a.order - b.order);
+}
 
-  bannersList.sort((a, b) => a.order - b.order);
+export function normalizeAppConfig(rawCfg: unknown): AppConfig {
+  const raw = isRecord(rawCfg) ? rawCfg : {};
+  const bannersFromBanners = parsePromoBannersNode(raw.banners);
+  const bannersFromAds = parsePromoBannersNode(raw.ads);
+  const mergedBanners = bannersFromAds.length > 0 ? bannersFromAds : bannersFromBanners;
 
   const rawAi = isRecord(raw.aiBot) ? raw.aiBot : {};
+  const rawAiNode = isRecord(raw.ai) ? raw.ai : {};
+  const groqApiKey =
+    readString(raw, ['groqApiKey']) ||
+    readString(rawAiNode, ['groqApiKey', 'apiKey']) ||
+    readString(rawAi, ['apiKey', 'groqApiKey']);
+
   const aiBot: AiBotConfig = {
     enabled: rawAi.enabled !== false,
     autoGreetOnLogin: rawAi.autoGreetOnLogin !== false,
     apiBaseUrl: readString(rawAi, ['apiBaseUrl'], DEFAULT_AI_BOT_CONFIG.apiBaseUrl),
-    apiKey: readString(rawAi, ['apiKey'], ''),
+    apiKey: readString(rawAi, ['apiKey'], groqApiKey),
     model: readString(rawAi, ['model'], DEFAULT_AI_BOT_CONFIG.model),
   };
 
@@ -1216,8 +1632,9 @@ export function normalizeAppConfig(rawCfg: unknown): AppConfig {
     allowUserThemeSwitch: rawTheme.allowUserThemeSwitch !== false,
   };
 
-  const rawRec = isRecord(raw.receptionist) ? raw.receptionist : {};
   const validVoices: ReceptionistVoiceName[] = ['Kore', 'Aoede', 'Puck', 'Charon', 'Fenrir'];
+
+  const rawRec = isRecord(raw.receptionist) ? raw.receptionist : {};
   const rawVoice = readString(rawRec, ['voiceName'], 'Kore') as ReceptionistVoiceName;
   const maxSecRaw = readNumber(rawRec, ['maxSessionSeconds']);
   const receptionist: ReceptionistConfig = {
@@ -1225,8 +1642,23 @@ export function normalizeAppConfig(rawCfg: unknown): AppConfig {
     geminiApiKey: readString(rawRec, ['geminiApiKey']),
     voiceName: validVoices.includes(rawVoice) ? rawVoice : 'Kore',
     maxSessionSeconds:
-      maxSecRaw !== null && maxSecRaw >= 15 ? Math.round(maxSecRaw) : DEFAULT_RECEPTIONIST_CONFIG.maxSessionSeconds,
+      maxSecRaw !== null && maxSecRaw >= 15
+        ? Math.round(maxSecRaw)
+        : DEFAULT_RECEPTIONIST_CONFIG.maxSessionSeconds,
     customNotes: typeof rawRec.customNotes === 'string' ? rawRec.customNotes : '',
+  };
+
+  const rawAnshika = isRecord(raw.anshika) ? raw.anshika : {};
+  const anshikaVoice = readString(rawAnshika, ['voiceName'], 'Kore') as ReceptionistVoiceName;
+  const anshika: AnshikaVoiceConfig = {
+    enabled: rawAnshika.enabled !== false,
+    assistantName: readString(rawAnshika, ['assistantName', 'name'], 'Anshika'),
+    voiceName: validVoices.includes(anshikaVoice) ? anshikaVoice : 'Kore',
+    customExtraKnowledge: readString(rawAnshika, [
+      'customExtraKnowledge',
+      'customNotes',
+      'extraKnowledge',
+    ]),
   };
 
   const categories = normalizeCategoriesNode(raw.categories);
@@ -1265,9 +1697,12 @@ export function normalizeAppConfig(rawCfg: unknown): AppConfig {
     supportEmail: readString(raw, ['supportEmail'], DEFAULT_APP_CONFIG.supportEmail),
     supportWhatsapp: readString(raw, ['supportWhatsapp', 'whatsappNumber']),
     privacyPolicyUrl: readString(raw, ['privacyPolicyUrl']),
-    banners: bannersList,
+    groqApiKey,
+    banners: mergedBanners,
+    ads: mergedBanners,
     aiBot,
     receptionist,
+    anshika,
     theme,
     categories,
     monetization,
@@ -1369,9 +1804,11 @@ export function exportTransactionsCsv(
     'Transaction ID',
     'User UID',
     'User Name',
+    'Ledger Type',
     'Category',
     'Direction',
     'Amount (Coins)',
+    'Amount (INR)',
     'Reason',
     'Timestamp',
   ];
@@ -1382,9 +1819,11 @@ export function exportTransactionsCsv(
       tx.id,
       tx.uid,
       user?.name ?? 'Unknown User',
+      tx.ledgerType,
       tx.category,
       tx.isDebit ? 'Debit' : 'Credit',
       tx.isDebit ? -tx.amount : tx.amount,
+      tx.amountInr ?? '',
       tx.reason,
       tx.timestamp ? new Date(tx.timestamp).toISOString() : '',
     ]

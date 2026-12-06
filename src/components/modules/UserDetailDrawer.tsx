@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BadgeCheck,
   Ban,
   Bell,
   Bot,
@@ -7,11 +8,13 @@ import {
   Code2,
   Coins,
   Copy,
+  Crown,
   Images,
   Minus,
   Plus,
   Save,
   ShieldCheck,
+  Star,
   Trash2,
   Upload,
   X,
@@ -46,6 +49,7 @@ export function UserDetailDrawer({
     setUserBanState,
     deleteUser,
     personaGalleries,
+    userRatings,
     addPersonaPhoto,
     deletePersonaPhoto,
   } = useFirebaseData();
@@ -384,9 +388,29 @@ export function UserDetailDrawer({
             {/* Avatar Upload + Meta */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-5">
               <div className="text-xs text-zinc-400 space-y-1">
-                {user.email && <p>Email: {user.email}</p>}
+                {user.email && (
+                  <p>
+                    Email: {user.email}{' '}
+                    <span
+                      className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                        user.emailVerified
+                          ? 'bg-emerald-500/15 text-emerald-400'
+                          : 'bg-zinc-800 text-zinc-400'
+                      }`}
+                    >
+                      {user.emailVerified ? 'Email Verified' : 'Unverified'}
+                    </span>
+                  </p>
+                )}
                 {user.phone && <p>Phone: {user.phone}</p>}
                 <p>Joined: {formatTimestamp(user.createdAt)}</p>
+                <p className="font-mono text-[11px] text-zinc-400">
+                  Tier: <strong className="text-amber-300">{user.hostTier || 'None'}</strong> ·
+                  Rating:{' '}
+                  <strong className="text-amber-400">
+                    ★ {user.starRating.toFixed(1)} ({user.ratingCount})
+                  </strong>
+                </p>
                 {user.oneSignalSubId && (
                   <p className="font-mono text-[11px] text-zinc-500">
                     OneSignal ID: {user.oneSignalSubId}
@@ -412,6 +436,106 @@ export function UserDetailDrawer({
                 </button>
               </div>
             </div>
+
+            {/* Live Financial Balances Grid */}
+            <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 border-b border-white/[0.06] pb-5">
+              <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
+                <p className="text-[11px] text-zinc-500">Coins Balance</p>
+                <p className="mt-1 font-mono text-sm font-bold text-amber-400 tabular-nums">
+                  {formatNumber(user.coins)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
+                <p className="text-[11px] text-zinc-500">Host Earned Coins</p>
+                <p className="mt-1 font-mono text-sm font-bold text-emerald-400 tabular-nums">
+                  {formatNumber(user.hostEarnedCoins)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
+                <p className="text-[11px] text-zinc-500">Host Lifetime Coins</p>
+                <p className="mt-1 font-mono text-sm font-bold text-zinc-200 tabular-nums">
+                  {formatNumber(user.hostTotalEarnedCoins)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
+                <p className="text-[11px] text-zinc-500">Referral Earned</p>
+                <p className="mt-1 font-mono text-sm font-bold text-emerald-400 tabular-nums">
+                  ₹{formatNumber(user.referralEarnedInr)}
+                </p>
+              </div>
+            </section>
+
+            {/* Quick Host & AI Avatar Controls */}
+            <section className="space-y-2.5 border-b border-white/[0.06] pb-5">
+              <h4 className="font-display text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Quick Host &amp; AI Avatar Controls
+              </h4>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void updateUserProfile(user.uid, {
+                      isHost: !user.isHost,
+                      role: !user.isHost ? 'host' : 'user',
+                    }).then(() =>
+                      toast('success', `isHost set to ${!user.isHost} for ${user.name}`)
+                    )
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                    user.isHost
+                      ? 'bg-amber-500 text-zinc-950'
+                      : 'border border-white/[0.08] bg-[#121216] text-zinc-300 hover:text-zinc-100'
+                  }`}
+                >
+                  <Crown className="h-3.5 w-3.5" />
+                  {user.isHost ? 'Host: ON' : 'Host: OFF'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    void updateUserProfile(user.uid, {
+                      isVerifiedHost: !user.isVerifiedHost,
+                      verifiedHost: !user.isVerifiedHost,
+                    }).then(() =>
+                      toast(
+                        'success',
+                        `Green Tick (isVerifiedHost) ${!user.isVerifiedHost ? 'enabled' : 'disabled'}`
+                      )
+                    )
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                    user.isVerifiedHost
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : 'border border-white/[0.08] bg-[#121216] text-zinc-300 hover:text-zinc-100'
+                  }`}
+                >
+                  <BadgeCheck className="h-3.5 w-3.5" />
+                  {user.isVerifiedHost ? 'Green Tick: ON' : 'Green Tick: OFF'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMode = user.aiAvatarMode === 'auto' ? 'manual' : 'auto';
+                    void updateUserProfile(user.uid, {
+                      aiAvatarMode: nextMode,
+                      aiAvatarEnabled: nextMode === 'auto',
+                    }).then(() =>
+                      toast('info', `aiAvatarMode switched to "${nextMode}"`)
+                    );
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                    user.aiAvatarMode === 'auto'
+                      ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+                      : 'border border-white/[0.08] bg-[#121216] text-zinc-300 hover:text-zinc-100'
+                  }`}
+                >
+                  <Bot className="h-3.5 w-3.5" />
+                  AI Avatar: {user.aiAvatarMode.toUpperCase()}
+                </button>
+              </div>
+            </section>
 
             {/* Instant Add / Deduct Coins Widget */}
             <section className="space-y-3 border-b border-white/[0.06] pb-6">
@@ -659,6 +783,47 @@ export function UserDetailDrawer({
                 )}
               </section>
             )}
+
+            {/* Real Ratings & Reviews (/ratings/{uid}) */}
+            <section className="space-y-3 border-b border-white/[0.06] pb-6">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                  <h4 className="font-display text-sm font-semibold text-zinc-100">
+                    User Ratings &amp; Reviews (/ratings/{user.uid})
+                  </h4>
+                </div>
+                <span className="font-mono text-xs text-amber-400 tabular-nums">
+                  {user.starRating.toFixed(1)} avg · {(userRatings[user.uid] ?? []).length} reviews
+                </span>
+              </div>
+
+              {(userRatings[user.uid] ?? []).length === 0 ? (
+                <div className="rounded-xl border border-dashed border-white/[0.08] bg-[#09090B] px-4 py-4 text-center text-xs text-zinc-500">
+                  No ratings or reviews submitted in /ratings/{user.uid} yet.
+                </div>
+              ) : (
+                <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+                  {(userRatings[user.uid] ?? []).map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="rounded-xl border border-white/[0.06] bg-[#09090B] p-3 text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium text-zinc-200">{rev.reviewerName}</span>
+                        <span className="font-mono text-amber-400">
+                          {'★'.repeat(Math.round(rev.stars))} ({rev.stars.toFixed(1)})
+                        </span>
+                      </div>
+                      {rev.comment && <p className="text-zinc-400">{rev.comment}</p>}
+                      <p className="font-mono text-[10px] text-zinc-600">
+                        {formatTimestamp(rev.timestamp)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
 
             {/* Direct 1-on-1 Push Notification */}
             <form onSubmit={handleDirectPush} className="space-y-3 border-b border-white/[0.06] pb-6">

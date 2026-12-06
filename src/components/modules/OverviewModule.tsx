@@ -12,13 +12,17 @@ import {
 } from 'recharts';
 import {
   ArrowRight,
+  BadgeCheck,
   Bell,
+  Bot,
+  ClipboardCheck,
   Coins,
-  Heart,
-  MessageSquare,
+  Crown,
+  MailCheck,
   Power,
-  Receipt,
+  TrendingUp,
   Users,
+  Wallet,
   Wifi,
 } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
@@ -34,18 +38,141 @@ interface OverviewModuleProps {
 }
 
 export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProps) {
-  const { users, userMap, chats, likes, transactions, appConfig, loading, saveAppConfig } =
-    useFirebaseData();
+  const {
+    users,
+    userMap,
+    transactions,
+    appConfig,
+    aiPersonas,
+    hostApplications,
+    hostWithdrawals,
+    hostEarnings,
+    referralEarnings,
+    loading,
+    saveAppConfig,
+  } = useFirebaseData();
   const { toast } = useToast();
   const [confirmMaintenance, setConfirmMaintenance] = useState(false);
   const [togglingMaint, setTogglingMaint] = useState(false);
 
-  const onlineCount = useMemo(() => users.filter((u) => u.isOnline).length, [users]);
-  const totalCoins = useMemo(() => users.reduce((acc, u) => acc + u.coins, 0), [users]);
-  const mutualMatchesCount = useMemo(
-    () => Math.floor(likes.filter((l) => l.isMutual).length / 2),
-    [likes]
+  const todayDateKey = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  // Core user & entity counts (100% live from Firebase)
+  const totalUsersCount = users.length;
+  const emailVerifiedCount = useMemo(
+    () => users.filter((u) => u.emailVerified || u.isVerified).length,
+    [users]
   );
+  const activeVerifiedHostsCount = useMemo(
+    () => users.filter((u) => u.isVerifiedHost).length,
+    [users]
+  );
+  const onlineCount = useMemo(() => users.filter((u) => u.isOnline).length, [users]);
+  const activeAiChatbotsCount = useMemo(() => {
+    if (aiPersonas.length > 0) {
+      return aiPersonas.filter((p) => p.isActive).length;
+    }
+    return users.filter((u) => u.isAiBot).length;
+  }, [aiPersonas, users]);
+
+  // Pending Approvals Counter
+  const pendingOnboardingCount = useMemo(
+    () =>
+      hostApplications.filter((a) => a.status === 'pending' && a.type === 'onboarding').length,
+    [hostApplications]
+  );
+  const pendingTierUpgradesCount = useMemo(
+    () =>
+      hostApplications.filter((a) => a.status === 'pending' && a.type === 'tier_upgrade').length,
+    [hostApplications]
+  );
+  const pendingWithdrawalsCount = useMemo(
+    () => hostWithdrawals.filter((w) => w.status === 'pending').length,
+    [hostWithdrawals]
+  );
+  const totalPendingApprovals =
+    pendingOnboardingCount + pendingTierUpgradesCount + pendingWithdrawalsCount;
+
+  // Live Economy & Financial Summary (Today + Cumulative fallback from real nodes)
+  const financialMetrics = useMemo(() => {
+    const mon = appConfig.monetization;
+    const coinsPerInr = Math.max(1, mon.coinsPerInr || 10);
+    const hostPayoutPct = Math.min(100, Math.max(0, mon.hostPayoutPercent || 36));
+    const netMarginPct = Math.max(0, 100 - hostPayoutPct);
+
+    let todayCoinsPurchased = 0;
+    let todayCoinsSpent = 0;
+    let allCoinsPurchased = 0;
+    let allCoinsSpent = 0;
+    let txAiAvatarCoins = 0;
+    let txReferralInr = 0;
+
+    for (const tx of transactions) {
+      const txDay = tx.timestamp ? new Date(tx.timestamp).toISOString().slice(0, 10) : '';
+      const isToday = txDay === todayDateKey;
+
+      if (tx.ledgerType === 'recharge' || (!tx.isDebit && tx.category === 'credit')) {
+        allCoinsPurchased += tx.amount;
+        if (isToday) todayCoinsPurchased += tx.amount;
+      }
+      if (tx.isDebit) {
+        allCoinsSpent += tx.amount;
+        if (isToday) todayCoinsSpent += tx.amount;
+      }
+      if (tx.ledgerType === 'ai_avatar_earning') {
+        txAiAvatarCoins += tx.amount;
+      }
+      if (tx.ledgerType === 'referral_bonus' || tx.ledgerType === 'referral_commission') {
+        txReferralInr += tx.amountInr ?? tx.amount / coinsPerInr;
+      }
+    }
+
+    // Host earnings node + user profile hostEarnedCoins
+    const nodeHostCoins = hostEarnings.reduce((sum, e) => sum + e.coinsEarned, 0);
+    const nodeAiOfflineCoins = hostEarnings.reduce((sum, e) => sum + e.aiOfflineCoins, 0);
+    const profileHostEarnedCoins = users.reduce((sum, u) => sum + (u.hostEarnedCoins || 0), 0);
+
+    const totalHostEarnedCoins = Math.max(nodeHostCoins, profileHostEarnedCoins);
+    const totalHostPayoutLiabilityInr =
+      (totalHostEarnedCoins / coinsPerInr) * (hostPayoutPct / 100) +
+      users.reduce((sum, u) => sum + (u.hostWalletInr || 0), 0);
+
+    const aiAvatarOfflineCoins = Math.max(nodeAiOfflineCoins, txAiAvatarCoins);
+
+    // Referral commissions from /referralEarnings, /transactions, or user referralEarnedInr
+    const nodeReferralInr = referralEarnings.reduce((sum, r) => sum + r.amountInr, 0);
+    const profileReferralInr = users.reduce((sum, u) => sum + (u.referralEarnedInr || 0), 0);
+    const referralCommissionsInr = Math.max(nodeReferralInr, profileReferralInr, txReferralInr);
+
+    const effectiveSpentCoins = todayCoinsSpent > 0 ? todayCoinsSpent : allCoinsSpent;
+    const effectivePurchasedCoins =
+      todayCoinsPurchased > 0 ? todayCoinsPurchased : allCoinsPurchased;
+    const estimatedGrossSpentInr = effectiveSpentCoins / coinsPerInr;
+    const estimatedNetMarginInr = estimatedGrossSpentInr * (netMarginPct / 100);
+
+    return {
+      coinsPerInr,
+      hostPayoutPct,
+      netMarginPct,
+      todayCoinsPurchased,
+      todayCoinsSpent,
+      allCoinsPurchased,
+      allCoinsSpent,
+      effectivePurchasedCoins,
+      effectiveSpentCoins,
+      totalHostPayoutLiabilityInr,
+      aiAvatarOfflineCoins,
+      referralCommissionsInr,
+      estimatedNetMarginInr,
+    };
+  }, [
+    appConfig.monetization,
+    transactions,
+    todayDateKey,
+    hostEarnings,
+    referralEarnings,
+    users,
+  ]);
 
   // Group user signups/activity by day (real data only)
   const signupTrend = useMemo(() => {
@@ -142,52 +269,58 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
 
   const kpis = [
     {
-      label: 'Total Users',
-      value: formatNumber(users.length),
-      sub: `${users.filter((u) => u.isBanned).length} banned`,
+      label: 'Total Registered Users',
+      value: formatNumber(totalUsersCount),
+      sub: `${users.filter((u) => u.isBanned).length} banned · ${users.filter((u) => !u.isAiBot && !u.isHost).length} standard`,
       icon: Users,
       accent: 'text-amber-400',
       onClick: () => onNavigate('users'),
     },
     {
-      label: 'Online Now',
+      label: 'Email-Verified Users',
+      value: formatNumber(emailVerifiedCount),
+      sub:
+        totalUsersCount > 0
+          ? `${Math.round((emailVerifiedCount / totalUsersCount) * 100)}% verified accounts`
+          : '0% verified accounts',
+      icon: MailCheck,
+      accent: 'text-sky-400',
+      onClick: () => onNavigate('users'),
+    },
+    {
+      label: 'Active Verified Hosts',
+      value: formatNumber(activeVerifiedHostsCount),
+      sub: `${users.filter((u) => u.isHost).length} total hosts in /users`,
+      icon: BadgeCheck,
+      accent: 'text-emerald-400',
+      onClick: () => onNavigate('hosts'),
+    },
+    {
+      label: 'Online Users Now',
       value: formatNumber(onlineCount),
-      sub: users.length > 0 ? `${Math.round((onlineCount / users.length) * 100)}% active` : '0% active',
+      sub:
+        totalUsersCount > 0
+          ? `${Math.round((onlineCount / totalUsersCount) * 100)}% online right now`
+          : '0% online right now',
       icon: Wifi,
       accent: 'text-emerald-400',
       onClick: () => onNavigate('users'),
     },
     {
-      label: 'Active Chats',
-      value: formatNumber(chats.length),
-      sub: `${formatNumber(chats.reduce((acc, c) => acc + c.messageCount, 0))} messages`,
-      icon: MessageSquare,
-      accent: 'text-amber-400',
-      onClick: () => onNavigate('chats'),
+      label: 'Active AI Chatbots',
+      value: formatNumber(activeAiChatbotsCount),
+      sub: `${aiPersonas.length} personas in /aiPersonas`,
+      icon: Bot,
+      accent: 'text-purple-400',
+      onClick: () => onNavigate('aiChatbots'),
     },
     {
-      label: 'Likes & Matches',
-      value: formatNumber(likes.length),
-      sub: `${formatNumber(mutualMatchesCount)} mutual matches`,
-      icon: Heart,
-      accent: 'text-rose-400',
-      onClick: () => onNavigate('likes'),
-    },
-    {
-      label: 'Transactions',
-      value: formatNumber(transactions.length),
-      sub: `${transactions.filter((t) => !t.isDebit).length} credits · ${transactions.filter((t) => t.isDebit).length} debits`,
-      icon: Receipt,
-      accent: 'text-zinc-300',
-      onClick: () => onNavigate('transactions'),
-    },
-    {
-      label: 'Coins in Circulation',
-      value: formatNumber(totalCoins),
-      sub: users.length > 0 ? `${formatNumber(totalCoins / users.length)} avg / user` : '0 avg / user',
-      icon: Coins,
-      accent: 'text-amber-400',
-      onClick: () => onNavigate('transactions'),
+      label: 'Pending Approvals',
+      value: formatNumber(totalPendingApprovals),
+      sub: `${pendingOnboardingCount} onboarding · ${pendingTierUpgradesCount} upgrades · ${pendingWithdrawalsCount} payouts`,
+      icon: ClipboardCheck,
+      accent: totalPendingApprovals > 0 ? 'text-amber-400' : 'text-zinc-400',
+      onClick: () => onNavigate('hosts'),
     },
   ];
 
@@ -197,10 +330,10 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Live Operations Overview
+            Live Executive Dashboard
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Real-time metrics synchronized directly from HoneyBee Firebase Realtime Database.
+            100% real-time metrics computed directly from HoneyBee Firebase Realtime Database.
           </p>
         </div>
 
@@ -228,7 +361,7 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
         </div>
       </div>
 
-      {/* 6 KPI Cards */}
+      {/* 6 Executive KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
@@ -237,7 +370,7 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
               key={kpi.label}
               type="button"
               onClick={kpi.onClick}
-              className="group flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#121216] p-5 text-left transition-colors hover:border-amber-500/35"
+              className="group flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-5 text-left backdrop-blur-md transition-colors hover:border-amber-500/40"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-zinc-400">{kpi.label}</span>
@@ -257,6 +390,170 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
           );
         })}
       </div>
+
+      {/* Clickable Pending Approvals Action Strip */}
+      <section className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-5 backdrop-blur-md">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5">
+          <div className="flex items-center gap-2">
+            <Crown className="h-4 w-4 text-amber-400" />
+            <h3 className="font-display text-sm font-semibold text-zinc-100">
+              Pending Approvals Queue
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('hosts')}
+            className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 hover:text-amber-300"
+          >
+            Open Host &amp; Payouts Queue
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('hosts')}
+            className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#09090B] px-4 py-3 text-left hover:border-amber-500/40 transition-colors"
+          >
+            <div>
+              <p className="text-xs text-zinc-400">Pending Host Onboarding (₹590)</p>
+              <p className="mt-0.5 text-[11px] text-zinc-500">Review UTR &amp; payment screenshot</p>
+            </div>
+            <span className="font-mono text-xl font-bold text-amber-400 tabular-nums">
+              {formatNumber(pendingOnboardingCount)}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('hosts')}
+            className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#09090B] px-4 py-3 text-left hover:border-amber-500/40 transition-colors"
+          >
+            <div>
+              <p className="text-xs text-zinc-400">Pending Tier Upgrades</p>
+              <p className="mt-0.5 text-[11px] text-zinc-500">₹5K Pro / ₹10K Elite / ₹50K Master</p>
+            </div>
+            <span className="font-mono text-xl font-bold text-purple-400 tabular-nums">
+              {formatNumber(pendingTierUpgradesCount)}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('hosts')}
+            className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#09090B] px-4 py-3 text-left hover:border-amber-500/40 transition-colors"
+          >
+            <div>
+              <p className="text-xs text-zinc-400">Pending Host Withdrawals</p>
+              <p className="mt-0.5 text-[11px] text-zinc-500">Awaiting UPI/Bank UTR payout</p>
+            </div>
+            <span className="font-mono text-xl font-bold text-emerald-400 tabular-nums">
+              {formatNumber(pendingWithdrawalsCount)}
+            </span>
+          </button>
+        </div>
+      </section>
+
+      {/* Today's Financial & Economy Summary */}
+      <section className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-5 backdrop-blur-md">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5">
+          <div className="flex items-center gap-2">
+            <TrendingUp className="h-4 w-4 text-emerald-400" />
+            <div>
+              <h3 className="font-display text-sm font-semibold text-zinc-100">
+                Today&apos;s Financial &amp; Coin Economy Summary
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Live calculations at ₹1 = {financialMetrics.coinsPerInr} coins ·{' '}
+                {financialMetrics.hostPayoutPct}% Host Payout · {financialMetrics.netMarginPct}% Net
+                Platform Margin
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('monetization')}
+            className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 hover:text-amber-300"
+          >
+            Configure Economy
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-3.5">
+            <div className="flex items-center justify-between text-xs text-zinc-400">
+              <span>Coins Purchased / Spent</span>
+              <Coins className="h-3.5 w-3.5 text-amber-400" />
+            </div>
+            <p className="mt-1.5 font-mono text-base font-bold text-zinc-100 tabular-nums">
+              +{formatNumber(financialMetrics.effectivePurchasedCoins)} / -
+              {formatNumber(financialMetrics.effectiveSpentCoins)}
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
+              Today: +{formatNumber(financialMetrics.todayCoinsPurchased)} / -
+              {formatNumber(financialMetrics.todayCoinsSpent)}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-3.5">
+            <div className="flex items-center justify-between text-xs text-zinc-400">
+              <span>Host Payout Liability ({financialMetrics.hostPayoutPct}%)</span>
+              <Wallet className="h-3.5 w-3.5 text-rose-400" />
+            </div>
+            <p className="mt-1.5 font-mono text-base font-bold text-rose-400 tabular-nums">
+              ₹{formatNumber(financialMetrics.totalHostPayoutLiabilityInr)}
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              1,000 coins = ₹
+              {((1000 / financialMetrics.coinsPerInr) * (financialMetrics.hostPayoutPct / 100)).toFixed(
+                0
+              )}{' '}
+              to Host
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-3.5">
+            <div className="flex items-center justify-between text-xs text-zinc-400">
+              <span>AI Avatar Offline Coins</span>
+              <Bot className="h-3.5 w-3.5 text-purple-400" />
+            </div>
+            <p className="mt-1.5 font-mono text-base font-bold text-purple-300 tabular-nums">
+              {formatNumber(financialMetrics.aiAvatarOfflineCoins)} coins
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              Host passive share: {appConfig.monetization.aiAvatarHostSharePercent}%
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-3.5">
+            <div className="flex items-center justify-between text-xs text-zinc-400">
+              <span>Referral Commissions</span>
+              <Crown className="h-3.5 w-3.5 text-amber-400" />
+            </div>
+            <p className="mt-1.5 font-mono text-base font-bold text-amber-400 tabular-nums">
+              ₹{formatNumber(financialMetrics.referralCommissionsInr)}
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              From /referralEarnings &amp; host bonuses
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-3.5">
+            <div className="flex items-center justify-between text-xs text-zinc-400">
+              <span>Est. Net Platform Margin ({financialMetrics.netMarginPct}%)</span>
+              <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+            </div>
+            <p className="mt-1.5 font-mono text-base font-bold text-emerald-400 tabular-nums">
+              ₹{formatNumber(financialMetrics.estimatedNetMarginInr)}
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              After {financialMetrics.hostPayoutPct}% host payout share
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -495,7 +792,7 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
                         {tx.isDebit ? '-' : '+'}
                         {formatNumber(tx.amount)}
                       </p>
-                      <p className="text-[11px] capitalize text-zinc-500">{tx.category}</p>
+                      <p className="text-[11px] text-zinc-500">{tx.ledgerType}</p>
                     </div>
                   </div>
                 );

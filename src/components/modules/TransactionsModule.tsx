@@ -2,11 +2,27 @@ import React, { useMemo, useState } from 'react';
 import { Code2, Coins, Download, Minus, Plus, Receipt, Search } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
-import type { RawJsonTarget, TransactionCategory } from '../../types/honybee';
+import type { LedgerTxType, RawJsonTarget, TransactionCategory } from '../../types/honybee';
 import { exportTransactionsCsv, formatNumber, formatTimestamp } from '../../utils/adapters';
 import { ConfirmModal } from '../ui/ConfirmModal';
 
 type TxFilter = 'all' | TransactionCategory;
+type LedgerTypeFilter = 'all' | LedgerTxType;
+
+const LEDGER_TYPE_OPTIONS: Array<{ key: LedgerTypeFilter; label: string }> = [
+  { key: 'all', label: 'All Types' },
+  { key: 'recharge', label: 'recharge' },
+  { key: 'chat_spend', label: 'chat_spend' },
+  { key: 'gift', label: 'gift' },
+  { key: 'voice_call', label: 'voice_call' },
+  { key: 'host_earning', label: 'host_earning' },
+  { key: 'ai_avatar_earning', label: 'ai_avatar_earning' },
+  { key: 'referral_bonus', label: 'referral_bonus' },
+  { key: 'referral_commission', label: 'referral_commission' },
+  { key: 'store_purchase', label: 'store_purchase' },
+  { key: 'withdrawal', label: 'withdrawal' },
+  { key: 'admin', label: 'admin' },
+];
 
 interface TransactionsModuleProps {
   onOpenRawJson: (target: RawJsonTarget) => void;
@@ -19,6 +35,7 @@ export function TransactionsModule({ onOpenRawJson }: TransactionsModuleProps) {
   const [query, setQuery] = useState('');
   const [userFilter, setUserFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState<TxFilter>('all');
+  const [ledgerTypeFilter, setLedgerTypeFilter] = useState<LedgerTypeFilter>('all');
 
   // Manual Adjustment Form
   const [targetUid, setTargetUid] = useState('');
@@ -33,16 +50,18 @@ export function TransactionsModule({ onOpenRawJson }: TransactionsModuleProps) {
     return transactions.filter((tx) => {
       if (userFilter !== 'all' && tx.uid !== userFilter) return false;
       if (typeFilter !== 'all' && tx.category !== typeFilter) return false;
+      if (ledgerTypeFilter !== 'all' && tx.ledgerType !== ledgerTypeFilter) return false;
       if (!q) return true;
       const ownerName = userMap.get(tx.uid)?.name.toLowerCase() ?? '';
       return (
         ownerName.includes(q) ||
         tx.uid.toLowerCase().includes(q) ||
         tx.reason.toLowerCase().includes(q) ||
+        tx.ledgerType.toLowerCase().includes(q) ||
         tx.id.toLowerCase().includes(q)
       );
     });
-  }, [transactions, query, userFilter, typeFilter, userMap]);
+  }, [transactions, query, userFilter, typeFilter, ledgerTypeFilter, userMap]);
 
   const totals = useMemo(() => {
     let credits = 0;
@@ -248,47 +267,67 @@ export function TransactionsModule({ onOpenRawJson }: TransactionsModuleProps) {
       </section>
 
       {/* Filters */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search reason, user, or ID..."
-              className="w-full rounded-xl border border-white/[0.08] bg-[#121216] py-2 pl-10 pr-3.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/60 focus:outline-none"
-            />
+      <div className="space-y-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search reason, user, or ID..."
+                className="w-full rounded-xl border border-white/[0.08] bg-[#121216] py-2 pl-10 pr-3.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/60 focus:outline-none"
+              />
+            </div>
+
+            <select
+              value={userFilter}
+              onChange={(e) => setUserFilter(e.target.value)}
+              aria-label="Filter transactions by user"
+              className="rounded-xl border border-white/[0.08] bg-[#121216] px-3.5 py-2 text-sm text-zinc-200 focus:border-amber-500/60 focus:outline-none"
+            >
+              <option value="all">All Users</option>
+              {users.map((u) => (
+                <option key={u.uid} value={u.uid}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <select
-            value={userFilter}
-            onChange={(e) => setUserFilter(e.target.value)}
-            aria-label="Filter transactions by user"
-            className="rounded-xl border border-white/[0.08] bg-[#121216] px-3.5 py-2 text-sm text-zinc-200 focus:border-amber-500/60 focus:outline-none"
-          >
-            <option value="all">All Users</option>
-            {users.map((u) => (
-              <option key={u.uid} value={u.uid}>
-                {u.name}
-              </option>
+          <div className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#121216] p-1 overflow-x-auto">
+            {(['all', 'credit', 'debit', 'bonus', 'referral', 'admin'] as const).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setTypeFilter(cat)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors whitespace-nowrap shrink-0 ${
+                  typeFilter === cat
+                    ? 'bg-amber-500 text-zinc-950 font-semibold'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                {cat}
+              </button>
             ))}
-          </select>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#121216] p-1 overflow-x-auto">
-          {(['all', 'credit', 'debit', 'bonus', 'referral', 'admin'] as const).map((cat) => (
+        {/* Exact Ledger Event Type Filter Pills */}
+        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.08] bg-[#121216] p-2">
+          {LEDGER_TYPE_OPTIONS.map((item) => (
             <button
-              key={cat}
+              key={item.key}
               type="button"
-              onClick={() => setTypeFilter(cat)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors whitespace-nowrap shrink-0 ${
-                typeFilter === cat
+              onClick={() => setLedgerTypeFilter(item.key)}
+              className={`rounded-lg px-2.5 py-1 font-mono text-xs transition-colors whitespace-nowrap ${
+                ledgerTypeFilter === item.key
                   ? 'bg-amber-500 text-zinc-950 font-semibold'
-                  : 'text-zinc-400 hover:text-zinc-100'
+                  : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
               }`}
             >
-              {cat}
+              {item.label}
             </button>
           ))}
         </div>
@@ -310,11 +349,11 @@ export function TransactionsModule({ onOpenRawJson }: TransactionsModuleProps) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse text-left">
+            <table className="w-full min-w-[820px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-500">
                   <th className="px-5 py-3.5">User</th>
-                  <th className="px-4 py-3.5">Category</th>
+                  <th className="px-4 py-3.5">Ledger Event Type</th>
                   <th className="px-4 py-3.5">Reason / Description</th>
                   <th className="px-4 py-3.5 text-right">Amount</th>
                   <th className="px-4 py-3.5">Timestamp</th>
@@ -334,8 +373,10 @@ export function TransactionsModule({ onOpenRawJson }: TransactionsModuleProps) {
                           <p className="font-mono text-[11px] text-zinc-500">{tx.uid.slice(0, 18)}</p>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-xs capitalize text-zinc-300 whitespace-nowrap">
-                        {tx.category}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="rounded-md border border-white/[0.08] bg-[#09090B] px-2 py-0.5 font-mono text-xs text-amber-300">
+                          {tx.ledgerType}
+                        </span>
                       </td>
                       <td className="px-4 py-3 text-xs text-zinc-400 max-w-[260px] truncate">
                         {tx.reason}

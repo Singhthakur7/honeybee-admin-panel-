@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bot, Code2, Copy, Search, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
+import {
+  BadgeCheck,
+  Bot,
+  Code2,
+  Copy,
+  MailCheck,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Star,
+  Users,
+} from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
 import type { NormalizedUser, RawJsonTarget } from '../../types/honybee';
@@ -7,7 +18,7 @@ import { formatNumber, formatRelativeTime } from '../../utils/adapters';
 import { UserAvatar } from '../ui/UserAvatar';
 import { UserDetailDrawer } from './UserDetailDrawer';
 
-type UserFilter = 'all' | 'online' | 'banned' | 'verified' | 'aiBots';
+type UserFilter = 'all' | 'verifiedHosts' | 'standard' | 'aiBots' | 'banned' | 'online';
 
 interface UsersModuleProps {
   initialInspectUid?: string | null;
@@ -41,10 +52,11 @@ export function UsersModule({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return users.filter((u) => {
-      if (filter === 'online' && !u.isOnline) return false;
-      if (filter === 'banned' && !u.isBanned) return false;
-      if (filter === 'verified' && !u.isVerified) return false;
+      if (filter === 'verifiedHosts' && !(u.isHost || u.isVerifiedHost)) return false;
+      if (filter === 'standard' && (u.isHost || u.isVerifiedHost || u.isAiBot)) return false;
       if (filter === 'aiBots' && !u.isAiBot) return false;
+      if (filter === 'banned' && !u.isBanned) return false;
+      if (filter === 'online' && !u.isOnline) return false;
       if (!q) return true;
       return (
         u.name.toLowerCase().includes(q) ||
@@ -59,10 +71,11 @@ export function UsersModule({
   const counts = useMemo(
     () => ({
       all: users.length,
-      online: users.filter((u) => u.isOnline).length,
-      banned: users.filter((u) => u.isBanned).length,
-      verified: users.filter((u) => u.isVerified).length,
+      verifiedHosts: users.filter((u) => u.isHost || u.isVerifiedHost).length,
+      standard: users.filter((u) => !u.isHost && !u.isVerifiedHost && !u.isAiBot).length,
       aiBots: users.filter((u) => u.isAiBot).length,
+      banned: users.filter((u) => u.isBanned).length,
+      online: users.filter((u) => u.isOnline).length,
     }),
     [users]
   );
@@ -82,11 +95,12 @@ export function UsersModule({
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            User Management
+            Users, Hosts, Ratings &amp; AI Avatar Monitor
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Live registry from <span className="font-mono text-zinc-300">/users</span> with profile
-            editing, AI Companion filtering, Cloudinary avatars, and wallet controls.
+            Live registry from <span className="font-mono text-zinc-300">/users</span> &amp;{' '}
+            <span className="font-mono text-zinc-300">/ratings</span> with Host Green Tick, AI
+            Avatar mode (`auto` | `manual`), and wallet controls.
           </p>
         </div>
 
@@ -106,10 +120,11 @@ export function UsersModule({
             {(
               [
                 { key: 'all', label: 'All', count: counts.all },
-                { key: 'online', label: 'Online', count: counts.online },
+                { key: 'verifiedHosts', label: 'Verified Hosts', count: counts.verifiedHosts },
+                { key: 'standard', label: 'Standard Users', count: counts.standard },
+                { key: 'aiBots', label: 'AI Chatbots', count: counts.aiBots },
                 { key: 'banned', label: 'Banned', count: counts.banned },
-                { key: 'verified', label: 'Verified', count: counts.verified },
-                { key: 'aiBots', label: 'AI Bots', count: counts.aiBots },
+                { key: 'online', label: 'Online', count: counts.online },
               ] as const
             ).map((tab) => (
               <button
@@ -159,14 +174,14 @@ export function UsersModule({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[840px] border-collapse text-left">
+            <table className="w-full min-w-[960px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-500">
-                  <th className="px-5 py-3.5">User</th>
-                  <th className="px-4 py-3.5">UID</th>
-                  <th className="px-4 py-3.5">Presence</th>
-                  <th className="px-4 py-3.5 text-right">Coins</th>
-                  <th className="px-4 py-3.5">Referral</th>
+                  <th className="px-5 py-3.5">User / Role</th>
+                  <th className="px-4 py-3.5">UID &amp; Referral</th>
+                  <th className="px-4 py-3.5">Presence &amp; Avatar</th>
+                  <th className="px-4 py-3.5 text-right">Coins &amp; Earnings</th>
+                  <th className="px-4 py-3.5">Rating</th>
                   <th className="px-4 py-3.5">Status</th>
                   <th className="px-5 py-3.5 text-right">Actions</th>
                 </tr>
@@ -186,16 +201,33 @@ export function UsersModule({
                             <p className="truncate font-medium text-zinc-100 max-w-[175px]">
                               {user.name}
                             </p>
-                            {user.isVerified && (
+                            {user.isVerifiedHost && (
+                              <BadgeCheck
+                                className="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                                aria-label="Verified Host Green Tick"
+                              />
+                            )}
+                            {user.isVerified && !user.isVerifiedHost && (
                               <ShieldCheck
                                 className="h-3.5 w-3.5 shrink-0 text-amber-400"
                                 aria-label="Verified"
                               />
                             )}
+                            {user.emailVerified && (
+                              <MailCheck
+                                className="h-3.5 w-3.5 shrink-0 text-sky-400"
+                                aria-label="Email Verified"
+                              />
+                            )}
                             {user.isAiBot && (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-purple-500/35 bg-purple-500/15 px-2 py-0.5 text-[11px] font-medium text-purple-300 whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1 rounded-md border border-purple-500/35 bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-medium text-purple-300 whitespace-nowrap">
                                 <Bot className="h-3 w-3" />
-                                AI Companion
+                                AI Bot
+                              </span>
+                            )}
+                            {user.isHost && (
+                              <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
+                                {user.hostTier || 'Host'}
                               </span>
                             )}
                           </div>
@@ -216,29 +248,53 @@ export function UsersModule({
                         <span className="max-w-[115px] truncate">{user.uid}</span>
                         <Copy className="h-3 w-3 shrink-0" />
                       </button>
+                      <p className="font-mono text-[11px] text-zinc-500">
+                        Code: {user.referralCode || '—'}
+                      </p>
                     </td>
 
                     <td className="px-4 py-3 text-xs whitespace-nowrap">
-                      <span
-                        className={
-                          user.isOnline ? 'font-medium text-emerald-400' : 'text-zinc-500'
-                        }
-                      >
-                        {user.isOnline ? 'Online' : 'Offline'}
-                      </span>
+                      <div className="space-y-0.5">
+                        <span
+                          className={
+                            user.isOnline ? 'font-medium text-emerald-400' : 'text-zinc-500'
+                          }
+                        >
+                          {user.isOnline ? 'Online' : 'Offline'}
+                        </span>
+                        {user.isHost && (
+                          <p className="font-mono text-[11px] text-purple-300">
+                            Avatar: {user.aiAvatarMode.toUpperCase()}
+                          </p>
+                        )}
+                      </div>
                     </td>
 
-                    <td className="px-4 py-3 text-right font-mono text-sm font-medium text-amber-400 tabular-nums whitespace-nowrap">
-                      {formatNumber(user.coins)}
+                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                      <p className="text-sm font-semibold text-amber-400">
+                        {formatNumber(user.coins)} c
+                      </p>
+                      {(user.hostEarnedCoins > 0 || user.referralEarnedInr > 0) && (
+                        <p className="text-[11px] text-emerald-400">
+                          Host: {formatNumber(user.hostEarnedCoins)}c · Ref: ₹
+                          {formatNumber(user.referralEarnedInr)}
+                        </p>
+                      )}
                     </td>
 
-                    <td className="px-4 py-3 font-mono text-xs text-zinc-400">
-                      {user.referralCode || '—'}
+                    <td className="px-4 py-3 font-mono text-xs text-zinc-300 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 text-amber-400">
+                        <Star className="h-3.5 w-3.5 fill-amber-400" />
+                        {user.starRating.toFixed(1)}
+                      </span>{' '}
+                      <span className="text-zinc-500">({user.ratingCount})</span>
                     </td>
 
                     <td className="px-4 py-3 text-xs whitespace-nowrap">
                       {user.isBanned ? (
                         <span className="font-medium text-rose-400">Banned</span>
+                      ) : user.isVerifiedHost ? (
+                        <span className="font-medium text-emerald-400">Verified Host</span>
                       ) : user.isVerified ? (
                         <span className="font-medium text-amber-400">Verified</span>
                       ) : (
@@ -257,7 +313,7 @@ export function UsersModule({
                           className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-amber-500/40 hover:text-amber-300 transition-colors"
                         >
                           <SlidersHorizontal className="h-3 w-3" />
-                          Manage
+                          Inspect
                         </button>
                         <button
                           type="button"

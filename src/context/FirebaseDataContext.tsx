@@ -4,12 +4,15 @@ import { db } from '../firebase';
 import type {
   AdminNotificationRecord,
   AiBotConfig,
+  AiPersona,
+  AnshikaVoiceConfig,
   AppCategory,
   AppConfig,
   AppThemeConfig,
   ChatGift,
   CoinPack,
   HostApplication,
+  HostEarningEntry,
   HostSettingsConfig,
   HostWithdrawal,
   MediaItem,
@@ -23,7 +26,9 @@ import type {
   PromoBanner,
   RawNodeMap,
   ReceptionistConfig,
+  ReferralEarningEntry,
   StoreItem,
+  UserRatingReview,
   ViolationRecord,
 } from '../types/honybee';
 import {
@@ -33,24 +38,31 @@ import {
   DEFAULT_STARTER_GIFTS,
   isRecord,
   normalizeAdminNotifications,
+  normalizeAiPersonas,
   normalizeAllCalls,
   normalizeAppConfig,
   normalizeChatsAndUserChats,
   normalizeHostApplications,
+  normalizeHostEarnings,
   normalizeHostWithdrawals,
   normalizeLikes,
   normalizePersonaGalleries,
+  normalizeReferralEarnings,
   normalizeTransactions,
   normalizeUser,
+  normalizeUserRatings,
   normalizeViolations,
 } from '../utils/adapters';
 
 type CoreAppConfigInput = Omit<
   AppConfig,
   | 'raw'
+  | 'groqApiKey'
   | 'banners'
+  | 'ads'
   | 'aiBot'
   | 'receptionist'
+  | 'anshika'
   | 'theme'
   | 'categories'
   | 'monetization'
@@ -59,6 +71,20 @@ type CoreAppConfigInput = Omit<
   | 'storeItems'
   | 'hostSettings'
 >;
+
+export interface SaveAiPersonaInput {
+  id: string;
+  name: string;
+  age: number;
+  gender: string;
+  bio: string;
+  personaPrompt: string;
+  tags: string[];
+  voiceName: AiPersona['voiceName'];
+  photoUrl: string;
+  isOnline: boolean;
+  isActive: boolean;
+}
 
 interface FirebaseDataContextValue {
   connected: boolean;
@@ -76,9 +102,13 @@ interface FirebaseDataContextValue {
   appConfig: AppConfig;
   notifications: AdminNotificationRecord[];
   mediaItems: MediaItem[];
+  aiPersonas: AiPersona[];
   personaGalleries: Record<string, PersonaPhoto[]>;
   hostApplications: HostApplication[];
   hostWithdrawals: HostWithdrawal[];
+  hostEarnings: HostEarningEntry[];
+  referralEarnings: ReferralEarningEntry[];
+  userRatings: Record<string, UserRatingReview[]>;
   violations: ViolationRecord[];
   updateUserProfile: (uid: string, patch: Record<string, unknown>) => Promise<void>;
   adjustUserCoins: (params: {
@@ -93,8 +123,12 @@ interface FirebaseDataContextValue {
   deleteLike: (rawPath: string) => Promise<void>;
   forceEndCall: (call: NormalizedCall) => Promise<void>;
   saveAppConfig: (config: CoreAppConfigInput) => Promise<void>;
+  saveGroqApiKey: (apiKey: string) => Promise<void>;
   saveAiBotConfig: (aiBot: AiBotConfig) => Promise<void>;
   saveReceptionistConfig: (receptionist: ReceptionistConfig) => Promise<void>;
+  saveAnshikaConfig: (anshika: AnshikaVoiceConfig) => Promise<void>;
+  saveAiPersona: (persona: SaveAiPersonaInput) => Promise<void>;
+  deleteAiPersona: (botId: string) => Promise<void>;
   saveAppTheme: (theme: AppThemeConfig) => Promise<void>;
   saveBanners: (banners: PromoBanner[]) => Promise<void>;
   seedDefaultCategories: () => Promise<void>;
@@ -118,6 +152,8 @@ interface FirebaseDataContextValue {
     status: 'paid' | 'rejected',
     adminNote: string
   ) => Promise<void>;
+  markWithdrawalPaid: (withdrawal: HostWithdrawal, payoutRef: string) => Promise<void>;
+  rejectWithdrawal: (withdrawal: HostWithdrawal, rejectionReason: string) => Promise<void>;
   createViolation: (params: {
     uid: string;
     userName: string;
@@ -159,6 +195,9 @@ export function FirebaseDataProvider({
   const [rawAiPersonas, setRawAiPersonas] = useState<unknown>(null);
   const [rawHostApplications, setRawHostApplications] = useState<unknown>(null);
   const [rawHostWithdrawals, setRawHostWithdrawals] = useState<unknown>(null);
+  const [rawHostEarnings, setRawHostEarnings] = useState<unknown>(null);
+  const [rawReferralEarnings, setRawReferralEarnings] = useState<unknown>(null);
+  const [rawRatings, setRawRatings] = useState<unknown>(null);
   const [rawViolations, setRawViolations] = useState<unknown>(null);
 
   const initializedConfigRef = useRef(false);
@@ -326,7 +365,6 @@ export function FirebaseDataProvider({
             }).catch(() => {});
           }
 
-          // Auto-seed default categories if /appConfig/categories is empty
           const cfgObj = isRecord(val) ? val : {};
           const hasCats = isRecord(cfgObj.categories) && Object.keys(cfgObj.categories).length > 0;
           if (!hasCats && !seededCategoriesRef.current) {
@@ -338,7 +376,6 @@ export function FirebaseDataProvider({
             void set(ref(db, 'appConfig/categories'), catMap).catch(() => {});
           }
 
-          // Auto-seed 6 starter gifts if /appConfig/gifts is empty
           const hasGifts = isRecord(cfgObj.gifts) && Object.keys(cfgObj.gifts).length > 0;
           if (!hasGifts && !seededGiftsRef.current) {
             seededGiftsRef.current = true;
@@ -365,7 +402,6 @@ export function FirebaseDataProvider({
       )
     );
 
-    // HoneyBee v2.0 live nodes
     unsubs.push(
       onValue(
         ref(db, 'aiPersonas'),
@@ -396,6 +432,39 @@ export function FirebaseDataProvider({
           setRawHostWithdrawals(snap.val());
         },
         recordNodeError('hostWithdrawals', false)
+      )
+    );
+
+    unsubs.push(
+      onValue(
+        ref(db, 'hostEarnings'),
+        (snap) => {
+          clearNodeError('hostEarnings');
+          setRawHostEarnings(snap.val());
+        },
+        recordNodeError('hostEarnings', false)
+      )
+    );
+
+    unsubs.push(
+      onValue(
+        ref(db, 'referralEarnings'),
+        (snap) => {
+          clearNodeError('referralEarnings');
+          setRawReferralEarnings(snap.val());
+        },
+        recordNodeError('referralEarnings', false)
+      )
+    );
+
+    unsubs.push(
+      onValue(
+        ref(db, 'ratings'),
+        (snap) => {
+          clearNodeError('ratings');
+          setRawRatings(snap.val());
+        },
+        recordNodeError('ratings', false)
       )
     );
 
@@ -448,6 +517,9 @@ export function FirebaseDataProvider({
       aiPersonas: rawAiPersonas,
       hostApplications: rawHostApplications,
       hostWithdrawals: rawHostWithdrawals,
+      hostEarnings: rawHostEarnings,
+      referralEarnings: rawReferralEarnings,
+      ratings: rawRatings,
       violations: rawViolations,
     }),
     [
@@ -464,6 +536,9 @@ export function FirebaseDataProvider({
       rawAiPersonas,
       rawHostApplications,
       rawHostWithdrawals,
+      rawHostEarnings,
+      rawReferralEarnings,
+      rawRatings,
       rawViolations,
     ]
   );
@@ -515,6 +590,11 @@ export function FirebaseDataProvider({
 
   const mediaItems = useMemo(() => collectMediaItems(users, chats), [users, chats]);
 
+  const aiPersonas = useMemo(
+    () => normalizeAiPersonas(rawAiPersonas, rawUsers),
+    [rawAiPersonas, rawUsers]
+  );
+
   const personaGalleries = useMemo(
     () => normalizePersonaGalleries(rawAiPersonas),
     [rawAiPersonas]
@@ -528,6 +608,21 @@ export function FirebaseDataProvider({
   const hostWithdrawals = useMemo(
     () => normalizeHostWithdrawals(rawHostWithdrawals),
     [rawHostWithdrawals]
+  );
+
+  const hostEarnings = useMemo(
+    () => normalizeHostEarnings(rawHostEarnings),
+    [rawHostEarnings]
+  );
+
+  const referralEarnings = useMemo(
+    () => normalizeReferralEarnings(rawReferralEarnings),
+    [rawReferralEarnings]
+  );
+
+  const userRatings = useMemo(
+    () => normalizeUserRatings(rawRatings),
+    [rawRatings]
   );
 
   const violations = useMemo(() => normalizeViolations(rawViolations), [rawViolations]);
@@ -630,15 +725,34 @@ export function FirebaseDataProvider({
     });
   };
 
-  const saveAiBotConfig = async (aiBot: AiBotConfig) => {
-    await update(ref(db, 'appConfig/aiBot'), {
-      enabled: aiBot.enabled,
-      autoGreetOnLogin: aiBot.autoGreetOnLogin,
-      apiBaseUrl: aiBot.apiBaseUrl.trim(),
-      apiKey: aiBot.apiKey.trim(),
-      model: aiBot.model.trim(),
-      updatedAt: Date.now(),
+  const saveGroqApiKey = async (apiKey: string) => {
+    const trimmed = apiKey.trim();
+    const now = Date.now();
+    await update(ref(db), {
+      'appConfig/groqApiKey': trimmed,
+      'appConfig/ai/groqApiKey': trimmed,
+      'appConfig/ai/updatedAt': now,
+      'appConfig/aiBot/apiKey': trimmed,
+      'appConfig/aiBot/updatedAt': now,
     });
+  };
+
+  const saveAiBotConfig = async (aiBot: AiBotConfig) => {
+    const trimmedKey = aiBot.apiKey.trim();
+    const now = Date.now();
+    const updates: Record<string, unknown> = {
+      'appConfig/aiBot/enabled': aiBot.enabled,
+      'appConfig/aiBot/autoGreetOnLogin': aiBot.autoGreetOnLogin,
+      'appConfig/aiBot/apiBaseUrl': aiBot.apiBaseUrl.trim(),
+      'appConfig/aiBot/apiKey': trimmedKey,
+      'appConfig/aiBot/model': aiBot.model.trim(),
+      'appConfig/aiBot/updatedAt': now,
+    };
+    if (trimmedKey) {
+      updates['appConfig/groqApiKey'] = trimmedKey;
+      updates['appConfig/ai/groqApiKey'] = trimmedKey;
+    }
+    await update(ref(db), updates);
   };
 
   const saveReceptionistConfig = async (receptionist: ReceptionistConfig) => {
@@ -652,6 +766,73 @@ export function FirebaseDataProvider({
     });
   };
 
+  const saveAnshikaConfig = async (anshika: AnshikaVoiceConfig) => {
+    await update(ref(db, 'appConfig/anshika'), {
+      enabled: Boolean(anshika.enabled),
+      assistantName: anshika.assistantName.trim() || 'Anshika',
+      voiceName: anshika.voiceName,
+      customExtraKnowledge: anshika.customExtraKnowledge.trim(),
+      updatedAt: Date.now(),
+    });
+  };
+
+  const saveAiPersona = async (persona: SaveAiPersonaInput) => {
+    const botId = persona.id.trim();
+    const now = Date.now();
+    const cleanName = persona.name.trim() || 'AI Companion';
+    const cleanPhoto = persona.photoUrl.trim();
+    const cleanBio = persona.bio.trim();
+    const cleanPrompt = persona.personaPrompt.trim();
+    const cleanTags = persona.tags.map((t) => t.trim()).filter(Boolean);
+    const cleanAge = Math.max(18, Math.min(80, Math.round(Number(persona.age) || 22)));
+    const cleanGender = persona.gender.trim() || 'Female';
+
+    // Dual-sync: write to /aiPersonas/{botId} (preserving gallery) AND mirror public fields to /users/{botId}
+    const updates: Record<string, unknown> = {
+      [`aiPersonas/${botId}/id`]: botId,
+      [`aiPersonas/${botId}/uid`]: botId,
+      [`aiPersonas/${botId}/name`]: cleanName,
+      [`aiPersonas/${botId}/age`]: cleanAge,
+      [`aiPersonas/${botId}/gender`]: cleanGender,
+      [`aiPersonas/${botId}/bio`]: cleanBio,
+      [`aiPersonas/${botId}/personaPrompt`]: cleanPrompt,
+      [`aiPersonas/${botId}/tags`]: cleanTags,
+      [`aiPersonas/${botId}/voiceName`]: persona.voiceName,
+      [`aiPersonas/${botId}/photoUrl`]: cleanPhoto,
+      [`aiPersonas/${botId}/photoURL`]: cleanPhoto,
+      [`aiPersonas/${botId}/isOnline`]: Boolean(persona.isOnline),
+      [`aiPersonas/${botId}/isActive`]: Boolean(persona.isActive),
+      [`aiPersonas/${botId}/updatedAt`]: now,
+
+      // Mirror public profile fields to /users/{botId} so it appears in Swipe Deck, Grid, Chats & Voice Calling
+      [`users/${botId}/uid`]: botId,
+      [`users/${botId}/name`]: cleanName,
+      [`users/${botId}/age`]: cleanAge,
+      [`users/${botId}/gender`]: cleanGender,
+      [`users/${botId}/photoURL`]: cleanPhoto,
+      [`users/${botId}/photoUrl`]: cleanPhoto,
+      [`users/${botId}/bio`]: cleanBio,
+      [`users/${botId}/tags`]: cleanTags,
+      [`users/${botId}/personaPrompt`]: cleanPrompt,
+      [`users/${botId}/voiceName`]: persona.voiceName,
+      [`users/${botId}/isAiBot`]: true,
+      [`users/${botId}/role`]: 'ai_bot',
+      [`users/${botId}/isOnline`]: Boolean(persona.isOnline),
+      [`users/${botId}/isActive`]: Boolean(persona.isActive),
+      [`users/${botId}/isVerifiedHost`]: false,
+      [`users/${botId}/updatedAt`]: now,
+    };
+
+    await update(ref(db), updates);
+  };
+
+  const deleteAiPersona = async (botId: string) => {
+    await Promise.all([
+      remove(ref(db, `aiPersonas/${botId}`)),
+      remove(ref(db, `users/${botId}`)),
+    ]);
+  };
+
   const saveAppTheme = async (theme: AppThemeConfig) => {
     await update(ref(db, 'appConfig/theme'), {
       defaultTheme: theme.defaultTheme,
@@ -663,9 +844,18 @@ export function FirebaseDataProvider({
   const saveBanners = async (banners: PromoBanner[]) => {
     const mapObj: Record<string, PromoBanner> = {};
     banners.forEach((b, idx) => {
-      mapObj[b.id] = { ...b, order: idx };
+      const link = (b.targetLink || b.actionUrl || '').trim();
+      mapObj[b.id] = {
+        ...b,
+        actionUrl: link,
+        targetLink: link,
+        order: idx,
+      };
     });
-    await set(ref(db, 'appConfig/banners'), mapObj);
+    await Promise.all([
+      set(ref(db, 'appConfig/banners'), mapObj),
+      set(ref(db, 'appConfig/ads'), mapObj),
+    ]);
   };
 
   const seedDefaultCategories = async () => {
@@ -697,7 +887,6 @@ export function FirebaseDataProvider({
       ...config,
       updatedAt: Date.now(),
     });
-    // Also keep legacy root call rates in sync
     await update(ref(db, 'appConfig'), {
       voiceCallCoinsPerMin: config.voiceCallCoinsPerMin,
       videoCallCoinsPerMin: config.videoCallCoinsPerMin,
@@ -778,13 +967,33 @@ export function FirebaseDataProvider({
   };
 
   const saveHostSettings = async (settings: HostSettingsConfig) => {
+    const tiersMap: Record<string, unknown> = {};
+    const normalizedTiers = settings.upgradeTiers.map((tier, idx) => {
+      const id = (tier.id || `tier_${idx + 1}`).trim();
+      const price = Math.max(0, Number(tier.priceInr ?? tier.feeInr) || 0);
+      const item = {
+        id,
+        name: tier.name.trim() || `Tier ${idx + 1}`,
+        priceInr: price,
+        feeInr: price,
+        unlockedReferralLevels: Math.max(1, Math.round(Number(tier.unlockedReferralLevels) || 1)),
+        monthlyPayoutCapInr: Math.max(0, Math.round(Number(tier.monthlyPayoutCapInr) || 0)),
+        benefits: (tier.benefits || []).map((b) => b.trim()).filter(Boolean),
+        isActive: tier.isActive !== false,
+      };
+      tiersMap[id] = item;
+      return item;
+    });
+
     await set(ref(db, 'appConfig/hostSettings'), {
       registrationFeeBaseInr: settings.registrationFeeBaseInr,
       gstInr: settings.gstInr,
       totalRegistrationFeeInr: settings.totalRegistrationFeeInr,
       upiOrPaymentInstructions: settings.upiOrPaymentInstructions.trim(),
       aiHostEngagementEnabled: settings.aiHostEngagementEnabled,
-      upgradeTiers: settings.upgradeTiers,
+      maxEngagementCoinsPerHost: Math.max(0, Math.round(Number(settings.maxEngagementCoinsPerHost) || 500)),
+      tiers: tiersMap,
+      upgradeTiers: normalizedTiers,
       updatedAt: Date.now(),
     });
   };
@@ -793,55 +1002,115 @@ export function FirebaseDataProvider({
     app: HostApplication
   ): Promise<{ bonusCreditedTo: string | null }> => {
     const now = Date.now();
+    const todayDateKey = new Date(now).toISOString().slice(0, 10);
     const applicant = userMap.get(app.uid);
     const updates: Record<string, unknown> = {
       [`hostApplications/${app.id}/status`]: 'approved',
+      [`hostApplications/${app.id}/approvedAt`]: now,
       [`hostApplications/${app.id}/updatedAt`]: now,
     };
 
+    if (app.type === 'tier_upgrade') {
+      const targetTier = app.targetTier || app.requestedTier || 'tier_2';
+      if (app.uid) {
+        updates[`users/${app.uid}/isHost`] = true;
+        updates[`users/${app.uid}/isVerifiedHost`] = true;
+        updates[`users/${app.uid}/hostTier`] = targetTier;
+        updates[`users/${app.uid}/updatedAt`] = now;
+      }
+      const txKey = push(ref(db, 'transactions')).key;
+      if (txKey) {
+        updates[`transactions/${txKey}`] = {
+          uid: app.uid,
+          userId: app.uid,
+          amount: app.amountInr,
+          amountInr: app.amountInr,
+          type: 'tier_upgrade',
+          reason: `Host Tier Upgrade approved to ${targetTier} (₹${app.amountInr})`,
+          timestamp: now,
+          createdAt: now,
+        };
+      }
+      await update(ref(db), updates);
+      return { bonusCreditedTo: null };
+    }
+
+    // Onboarding approval (type === 'onboarding')
     if (app.uid) {
       updates[`users/${app.uid}/isHost`] = true;
       updates[`users/${app.uid}/isVerifiedHost`] = true;
-      updates[`users/${app.uid}/hostTier`] = app.requestedTier || 'Starter';
+      updates[`users/${app.uid}/verifiedHost`] = true;
+      updates[`users/${app.uid}/role`] = 'host';
+      updates[`users/${app.uid}/hostTier`] = app.targetTier || app.requestedTier || 'tier_1';
       updates[`users/${app.uid}/hostLevel`] = applicant?.hostLevel || 'Bronze';
       updates[`users/${app.uid}/starRating`] = applicant?.starRating ?? 5.0;
+      updates[`users/${app.uid}/aiAvatarMode`] = 'auto';
       updates[`users/${app.uid}/aiAvatarEnabled`] = true;
       updates[`users/${app.uid}/updatedAt`] = now;
     }
 
-    // Credit directHostReferralBonusInr if referred by another Host (on onboarding)
+    // Idempotent direct host referral bonus credit (only if !app.bonusCredited)
     let bonusCreditedTo: string | null = null;
-    const rawReferrer = app.referredByHostUid || applicant?.referredBy || '';
-    if (rawReferrer && rawReferrer !== app.uid) {
-      const refHost =
-        userMap.get(rawReferrer) ||
-        users.find(
-          (u) =>
-            u.uid !== app.uid &&
-            u.referralCode &&
-            u.referralCode.toLowerCase() === rawReferrer.toLowerCase()
-        );
+    if (!app.bonusCredited) {
+      const rawReferrer =
+        app.referredByUid ||
+        app.referredByHostUid ||
+        app.referredByCode ||
+        applicant?.referredByUid ||
+        applicant?.referredBy ||
+        '';
+      if (rawReferrer && rawReferrer !== app.uid) {
+        const refUser =
+          userMap.get(rawReferrer) ||
+          users.find(
+            (u) =>
+              u.uid !== app.uid &&
+              u.referralCode &&
+              u.referralCode.toLowerCase() === rawReferrer.toLowerCase()
+          );
 
-      if (refHost && refHost.isHost) {
-        const bonusInr = appConfig.monetization.directHostReferralBonusInr || 100;
-        const nextWalletInr = (refHost.hostWalletInr || 0) + bonusInr;
-        updates[`users/${refHost.uid}/hostWalletInr`] = nextWalletInr;
-        updates[`users/${refHost.uid}/updatedAt`] = now;
+        if (refUser) {
+          const bonusInr = appConfig.monetization.directHostReferralBonusInr || 100;
+          const nextReferralInr = (refUser.referralEarnedInr || 0) + bonusInr;
+          const nextWalletInr = (refUser.hostWalletInr || 0) + bonusInr;
 
-        const txKey = push(ref(db, 'transactions')).key;
-        if (txKey) {
-          updates[`transactions/${txKey}`] = {
-            uid: refHost.uid,
-            userId: refHost.uid,
-            amount: bonusInr,
-            amountInr: bonusInr,
-            type: 'host_referral_bonus',
-            reason: `Direct Host Referral Bonus (₹${bonusInr}) for ${applicant?.name || app.userName || app.uid}`,
-            timestamp: now,
-            createdAt: now,
-          };
+          updates[`users/${refUser.uid}/referralEarnedInr`] = nextReferralInr;
+          updates[`users/${refUser.uid}/hostWalletInr`] = nextWalletInr;
+          updates[`users/${refUser.uid}/updatedAt`] = now;
+          updates[`hostApplications/${app.id}/bonusCredited`] = true;
+          updates[`hostApplications/${app.id}/referredByUid`] = refUser.uid;
+
+          const earnEntryKey = push(ref(db, `referralEarnings/${refUser.uid}/${todayDateKey}`)).key;
+          if (earnEntryKey) {
+            updates[`referralEarnings/${refUser.uid}/${todayDateKey}/${earnEntryKey}`] = {
+              uid: refUser.uid,
+              fromUid: app.uid,
+              fromName: applicant?.name || app.userName || app.uid,
+              level: 1,
+              amountInr: bonusInr,
+              type: 'referral_bonus',
+              reason: `Direct Host Onboarding Bonus (₹${bonusInr}) for ${applicant?.name || app.userName || app.uid}`,
+              timestamp: now,
+              createdAt: now,
+            };
+          }
+
+          const txKey = push(ref(db, 'transactions')).key;
+          if (txKey) {
+            updates[`transactions/${txKey}`] = {
+              uid: refUser.uid,
+              userId: refUser.uid,
+              amount: bonusInr,
+              amountInr: bonusInr,
+              type: 'referral_bonus',
+              reason: `Direct Host Referral Bonus (₹${bonusInr}) for ${applicant?.name || app.userName || app.uid}`,
+              timestamp: now,
+              createdAt: now,
+            };
+          }
+
+          bonusCreditedTo = refUser.name || refUser.uid;
         }
-        bonusCreditedTo = refHost.name || refHost.uid;
       }
     }
 
@@ -850,11 +1119,89 @@ export function FirebaseDataProvider({
   };
 
   const rejectHostApplication = async (appId: string, adminNote: string) => {
+    const clean = adminNote.trim() || 'Rejected by admin';
     await update(ref(db, `hostApplications/${appId}`), {
       status: 'rejected',
-      adminNote: adminNote.trim(),
+      rejectionReason: clean,
+      adminNote: clean,
       updatedAt: Date.now(),
     });
+  };
+
+  const markWithdrawalPaid = async (w: HostWithdrawal, payoutRef: string) => {
+    const now = Date.now();
+    const cleanRef = payoutRef.trim() || `UTR_${now}`;
+    const host = userMap.get(w.uid);
+
+    const updates: Record<string, unknown> = {
+      [`hostWithdrawals/${w.id}/status`]: 'paid',
+      [`hostWithdrawals/${w.id}/payoutRef`]: cleanRef,
+      [`hostWithdrawals/${w.id}/adminNote`]: cleanRef,
+      [`hostWithdrawals/${w.id}/paidAt`]: now,
+      [`hostWithdrawals/${w.id}/updatedAt`]: now,
+      [`hostWithdrawals/${w.id}/balanceDeducted`]: true,
+    };
+
+    // Deduct balance only if not already pre-deducted
+    if (host && !w.balanceDeducted) {
+      const nextWalletInr = Math.max(0, (host.hostWalletInr || 0) - w.amountInr);
+      updates[`users/${host.uid}/hostWalletInr`] = nextWalletInr;
+      if (host.referralEarnedInr > 0 && host.referralEarnedInr >= w.amountInr) {
+        updates[`users/${host.uid}/referralEarnedInr`] = Math.max(
+          0,
+          host.referralEarnedInr - w.amountInr
+        );
+      }
+      if (w.coinsDeducted > 0) {
+        updates[`users/${host.uid}/hostEarnedCoins`] = Math.max(
+          0,
+          (host.hostEarnedCoins || 0) - w.coinsDeducted
+        );
+      }
+      updates[`users/${host.uid}/updatedAt`] = now;
+    }
+
+    const txKey = push(ref(db, 'transactions')).key;
+    if (txKey) {
+      updates[`transactions/${txKey}`] = {
+        uid: w.uid,
+        userId: w.uid,
+        amount: w.coinsDeducted > 0 ? w.coinsDeducted : w.amountInr,
+        amountInr: w.amountInr,
+        type: 'withdrawal',
+        reason: `Host Payout Paid (₹${w.amountInr}) · Ref: ${cleanRef}`,
+        timestamp: now,
+        createdAt: now,
+      };
+    }
+
+    await update(ref(db), updates);
+  };
+
+  const rejectWithdrawal = async (w: HostWithdrawal, rejectionReason: string) => {
+    const now = Date.now();
+    const cleanReason = rejectionReason.trim() || 'Rejected by admin';
+    const host = userMap.get(w.uid);
+
+    const updates: Record<string, unknown> = {
+      [`hostWithdrawals/${w.id}/status`]: 'rejected',
+      [`hostWithdrawals/${w.id}/rejectionReason`]: cleanReason,
+      [`hostWithdrawals/${w.id}/adminNote`]: cleanReason,
+      [`hostWithdrawals/${w.id}/updatedAt`]: now,
+    };
+
+    // Restore balance if it was pre-deducted on request and not yet restored
+    if (host && w.balanceDeducted && !w.balanceRestored) {
+      updates[`users/${host.uid}/hostWalletInr`] = (host.hostWalletInr || 0) + w.amountInr;
+      if (w.coinsDeducted > 0) {
+        updates[`users/${host.uid}/hostEarnedCoins`] =
+          (host.hostEarnedCoins || 0) + w.coinsDeducted;
+      }
+      updates[`users/${host.uid}/updatedAt`] = now;
+      updates[`hostWithdrawals/${w.id}/balanceRestored`] = true;
+    }
+
+    await update(ref(db), updates);
   };
 
   const updateHostWithdrawalStatus = async (
@@ -862,6 +1209,15 @@ export function FirebaseDataProvider({
     status: 'paid' | 'rejected',
     adminNote: string
   ) => {
+    const target = hostWithdrawals.find((w) => w.id === id);
+    if (target) {
+      if (status === 'paid') {
+        await markWithdrawalPaid(target, adminNote);
+      } else {
+        await rejectWithdrawal(target, adminNote);
+      }
+      return;
+    }
     await update(ref(db, `hostWithdrawals/${id}`), {
       status,
       adminNote: adminNote.trim(),
@@ -933,9 +1289,13 @@ export function FirebaseDataProvider({
     appConfig,
     notifications,
     mediaItems,
+    aiPersonas,
     personaGalleries,
     hostApplications,
     hostWithdrawals,
+    hostEarnings,
+    referralEarnings,
+    userRatings,
     violations,
     updateUserProfile,
     adjustUserCoins,
@@ -946,8 +1306,12 @@ export function FirebaseDataProvider({
     deleteLike,
     forceEndCall,
     saveAppConfig,
+    saveGroqApiKey,
     saveAiBotConfig,
     saveReceptionistConfig,
+    saveAnshikaConfig,
+    saveAiPersona,
+    deleteAiPersona,
     saveAppTheme,
     saveBanners,
     seedDefaultCategories,
@@ -967,6 +1331,8 @@ export function FirebaseDataProvider({
     approveHostApplication,
     rejectHostApplication,
     updateHostWithdrawalStatus,
+    markWithdrawalPaid,
+    rejectWithdrawal,
     createViolation,
     updateViolationStatus,
     deleteViolation,

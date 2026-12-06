@@ -1,6 +1,7 @@
 export type ModuleKey =
   | 'overview'
   | 'users'
+  | 'aiChatbots'
   | 'categories'
   | 'monetization'
   | 'giftsStore'
@@ -21,6 +22,7 @@ export interface NormalizedUser {
   name: string;
   nameKey: string;
   email: string;
+  emailVerified: boolean;
   phone: string;
   bio: string;
   age: number | null;
@@ -34,21 +36,39 @@ export interface NormalizedUser {
   banReason: string;
   isVerified: boolean;
   isAiBot: boolean;
+  role: string;
+  tags: string[];
   isHost: boolean;
   isVerifiedHost: boolean;
   hostTier: string;
   hostLevel: HostLevel;
   starRating: number;
+  ratingCount: number;
   aiAvatarEnabled: boolean;
+  aiAvatarMode: 'auto' | 'manual';
   todayEarnedCoins: number;
   lifetimeEarnedCoins: number;
+  hostEarnedCoins: number;
+  hostTotalEarnedCoins: number;
   hostWalletInr: number;
+  referralEarnedInr: number;
   referralCode: string;
   referredBy: string;
+  referredByUid: string;
   oneSignalSubId: string;
   createdAt: number | null;
   lastSeen: number | null;
   raw: Record<string, unknown>;
+}
+
+export interface UserRatingReview {
+  id: string;
+  targetUid: string;
+  reviewerUid: string;
+  reviewerName: string;
+  stars: number;
+  comment: string;
+  timestamp: number | null;
 }
 
 export interface NormalizedMessage {
@@ -90,12 +110,28 @@ export interface NormalizedLike {
 
 export type TransactionCategory = 'credit' | 'debit' | 'bonus' | 'referral' | 'admin';
 
+export type LedgerTxType =
+  | 'recharge'
+  | 'chat_spend'
+  | 'gift'
+  | 'voice_call'
+  | 'host_earning'
+  | 'ai_avatar_earning'
+  | 'referral_bonus'
+  | 'referral_commission'
+  | 'store_purchase'
+  | 'withdrawal'
+  | 'admin'
+  | 'other';
+
 export interface NormalizedTransaction {
   id: string;
   uid: string;
   amount: number;
+  amountInr: number | null;
   isDebit: boolean;
   category: TransactionCategory;
+  ledgerType: LedgerTxType;
   rawType: string;
   reason: string;
   timestamp: number | null;
@@ -126,6 +162,7 @@ export interface PromoBanner {
   title: string;
   imageUrl: string;
   actionUrl: string;
+  targetLink: string;
   isActive: boolean;
   order: number;
   createdAt: number;
@@ -147,6 +184,30 @@ export interface ReceptionistConfig {
   voiceName: ReceptionistVoiceName;
   maxSessionSeconds: number;
   customNotes: string;
+}
+
+export interface AnshikaVoiceConfig {
+  enabled: boolean;
+  assistantName: string;
+  voiceName: ReceptionistVoiceName;
+  customExtraKnowledge: string;
+}
+
+export interface AiPersona {
+  id: string;
+  name: string;
+  age: number;
+  gender: string;
+  bio: string;
+  personaPrompt: string;
+  tags: string[];
+  voiceName: ReceptionistVoiceName;
+  photoUrl: string;
+  isOnline: boolean;
+  isActive: boolean;
+  gallery: PersonaPhoto[];
+  createdAt: number | null;
+  raw: Record<string, unknown>;
 }
 
 export interface AppThemeConfig {
@@ -220,7 +281,11 @@ export interface PersonaPhoto {
 export interface HostUpgradeTier {
   id: string;
   name: string;
+  priceInr: number;
   feeInr: number;
+  unlockedReferralLevels: number;
+  monthlyPayoutCapInr: number;
+  benefits: string[];
   isActive: boolean;
 }
 
@@ -230,6 +295,7 @@ export interface HostSettingsConfig {
   totalRegistrationFeeInr: number;
   upiOrPaymentInstructions: string;
   aiHostEngagementEnabled: boolean;
+  maxEngagementCoinsPerHost: number;
   upgradeTiers: HostUpgradeTier[];
 }
 
@@ -237,14 +303,22 @@ export interface HostApplication {
   id: string;
   uid: string;
   userName: string;
+  gender: string;
+  phone: string;
+  bio: string;
   type: 'onboarding' | 'tier_upgrade';
   requestedTier: string;
+  targetTier: string;
   amountInr: number;
   paymentRef: string;
   screenshotUrl: string;
   referredByHostUid: string;
+  referredByUid: string;
+  referredByCode: string;
+  bonusCredited: boolean;
   status: 'pending' | 'approved' | 'rejected';
   adminNote: string;
+  rejectionReason: string;
   createdAt: number | null;
   updatedAt: number | null;
   raw: Record<string, unknown>;
@@ -259,10 +333,40 @@ export interface HostWithdrawal {
   upiId: string;
   bankDetails: string;
   status: 'pending' | 'paid' | 'rejected';
+  payoutRef: string;
+  rejectionReason: string;
   adminNote: string;
+  balanceDeducted: boolean;
+  balanceRestored: boolean;
+  paidAt: number | null;
   createdAt: number | null;
   updatedAt: number | null;
   raw: Record<string, unknown>;
+}
+
+export interface ReferralEarningEntry {
+  id: string;
+  uid: string;
+  dateKey: string;
+  fromUid: string;
+  fromName: string;
+  level: number;
+  amountInr: number;
+  coins: number;
+  type: string;
+  reason: string;
+  timestamp: number | null;
+}
+
+export interface HostEarningEntry {
+  id: string;
+  uid: string;
+  dateKey: string;
+  coinsEarned: number;
+  aiOfflineCoins: number;
+  amountInr: number;
+  source: string;
+  timestamp: number | null;
 }
 
 export interface ViolationRecord {
@@ -307,9 +411,12 @@ export interface AppConfig {
   supportEmail: string;
   supportWhatsapp: string;
   privacyPolicyUrl: string;
+  groqApiKey: string;
   banners: PromoBanner[];
+  ads: PromoBanner[];
   aiBot: AiBotConfig;
   receptionist: ReceptionistConfig;
+  anshika: AnshikaVoiceConfig;
   theme: AppThemeConfig;
   categories: AppCategory[];
   monetization: MonetizationConfig;
@@ -351,5 +458,8 @@ export interface RawNodeMap {
   aiPersonas: unknown;
   hostApplications: unknown;
   hostWithdrawals: unknown;
+  hostEarnings: unknown;
+  referralEarnings: unknown;
+  ratings: unknown;
   violations: unknown;
 }

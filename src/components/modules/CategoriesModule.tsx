@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Code2, Edit3, Plus, Save, Sparkles, Tags, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Code2, Edit3, Plus, Save, Sparkles, Tags, Trash2, X } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
 import type { AppCategory, RawJsonTarget } from '../../types/honybee';
@@ -52,6 +52,22 @@ export function CategoriesModule({ onOpenRawJson }: CategoriesModuleProps) {
     setSubtitle(cat.subtitle);
     setSortOrder(String(cat.sortOrder));
     setIsActive(cat.isActive);
+  };
+
+  const handleMoveCategory = async (index: number, delta: -1 | 1) => {
+    const targetIdx = index + delta;
+    if (targetIdx < 0 || targetIdx >= categories.length) return;
+    const current = categories[index];
+    const neighbor = categories[targetIdx];
+    try {
+      await Promise.all([
+        saveCategory({ ...current, sortOrder: neighbor.sortOrder }),
+        saveCategory({ ...neighbor, sortOrder: current.sortOrder }),
+      ]);
+      toast('info', 'Category order updated');
+    } catch (err) {
+      toast('error', 'Failed to reorder category', toSafeErrorMessage(err));
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -297,10 +313,32 @@ export function CategoriesModule({ onOpenRawJson }: CategoriesModuleProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.06] text-sm">
-                  {categories.map((cat) => (
+                  {categories.map((cat, idx) => (
                     <tr key={cat.id} className="hover:bg-white/[0.02]">
                       <td className="px-5 py-3.5 font-mono text-xs text-zinc-400 tabular-nums">
-                        #{cat.sortOrder}
+                        <div className="inline-flex items-center gap-1.5">
+                          <span>#{cat.sortOrder}</span>
+                          <div className="inline-flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => void handleMoveCategory(idx, -1)}
+                              aria-label={`Move ${cat.name} up`}
+                              className="rounded p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200 disabled:opacity-30"
+                            >
+                              <ArrowUp className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === categories.length - 1}
+                              onClick={() => void handleMoveCategory(idx, 1)}
+                              aria-label={`Move ${cat.name} down`}
+                              className="rounded p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200 disabled:opacity-30"
+                            >
+                              <ArrowDown className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-2.5">

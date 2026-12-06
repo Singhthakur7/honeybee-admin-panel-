@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertOctagon,
   Bell,
+  Bot,
   ChevronLeft,
   ChevronRight,
   Coins,
@@ -42,17 +43,18 @@ interface AdminShellProps {
 }
 
 const MODULE_TITLES: Record<ModuleKey, string> = {
-  overview: 'Overview',
-  users: 'User Management',
+  overview: 'Executive Dashboard',
+  users: 'Users, Hosts & Ratings',
   categories: 'Dynamic Categories',
   monetization: 'Monetization & Economy',
   giftsStore: 'Gifts & Virtual Store',
-  hosts: 'Hosts & Hive Network',
+  aiChatbots: 'AI Chatbots & Anshika Voice',
+  hosts: 'Hosts & 7-Level Hive Network',
   chats: 'Chats & Media Moderation',
   likes: 'Likes & Matches',
-  transactions: 'Wallet & Transactions',
+  transactions: 'Wallet & Transactions Ledger',
   calls: 'Calls Monitor & History',
-  media: 'Media & Promo Banners',
+  media: 'In-App Promo Ads & Media',
   push: 'Push Notifications',
   dbExplorer: 'Live DB Explorer',
   settings: 'App Controls & Settings',
@@ -71,6 +73,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
     likes,
     transactions,
     appConfig,
+    aiPersonas,
     hostApplications,
   } = useFirebaseData();
 
@@ -102,15 +105,23 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
   }, [adminTheme]);
 
   const pendingHostAppsCount = hostApplications.filter((a) => a.status === 'pending').length;
+  const activeBotsCount =
+    aiPersonas.length > 0 ? aiPersonas.length : users.filter((u) => u.isAiBot).length;
 
   const navItems: NavItem[] = [
     { key: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { key: 'users', label: 'Users', icon: Users, count: users.length },
+    { key: 'users', label: 'Users & Ratings', icon: Users, count: users.length },
     {
-      key: 'categories',
-      label: 'Categories',
-      icon: Tags,
-      count: appConfig.categories.length,
+      key: 'aiChatbots',
+      label: 'AI Chatbots & Anshika',
+      icon: Bot,
+      count: activeBotsCount,
+    },
+    {
+      key: 'hosts',
+      label: 'Hosts & Hive Network',
+      icon: Crown,
+      count: pendingHostAppsCount > 0 ? pendingHostAppsCount : users.filter((u) => u.isHost).length,
     },
     {
       key: 'monetization',
@@ -120,24 +131,24 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
     },
     {
       key: 'giftsStore',
-      label: 'Gifts & Store',
+      label: 'Gifts & Virtual Store',
       icon: Gift,
       count: appConfig.gifts.length + appConfig.storeItems.length,
     },
     {
-      key: 'hosts',
-      label: 'Hosts & Hive Network',
-      icon: Crown,
-      count: pendingHostAppsCount > 0 ? pendingHostAppsCount : users.filter((u) => u.isHost).length,
+      key: 'categories',
+      label: 'Categories',
+      icon: Tags,
+      count: appConfig.categories.length,
     },
+    { key: 'media', label: 'Promo Ads & Media', icon: ImageIcon, count: appConfig.banners.length },
+    { key: 'transactions', label: 'Transactions Ledger', icon: Coins, count: transactions.length },
     { key: 'chats', label: 'Chats & Media', icon: MessageSquare, count: chats.length },
     { key: 'likes', label: 'Likes & Matches', icon: Heart, count: likes.length },
-    { key: 'transactions', label: 'Wallet & Coins', icon: Coins, count: transactions.length },
     { key: 'calls', label: 'Calls Monitor', icon: PhoneCall, count: calls.length },
-    { key: 'media', label: 'Media & Banners', icon: ImageIcon },
     { key: 'push', label: 'Push Center', icon: Bell },
     { key: 'dbExplorer', label: 'Live DB Explorer', icon: Database },
-    { key: 'settings', label: 'App Controls', icon: Settings },
+    { key: 'settings', label: 'App Settings', icon: Settings },
   ];
 
   const handleNavClick = (key: ModuleKey) => {

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { LoginGate } from './components/auth/LoginGate';
 import { AdminShell } from './components/layout/AdminShell';
+import { AiChatbotsModule } from './components/modules/AiChatbotsModule';
 import { CallsModule } from './components/modules/CallsModule';
 import { CategoriesModule } from './components/modules/CategoriesModule';
 import { ChatsModule } from './components/modules/ChatsModule';
@@ -61,6 +62,12 @@ function AdminWorkspace() {
           <UsersModule
             initialInspectUid={inspectUid}
             onClearInspectUid={() => setInspectUid(null)}
+            onOpenRawJson={setRawJsonTarget}
+            onPreviewImage={setLightboxImage}
+          />
+        )}
+        {activeModule === 'aiChatbots' && (
+          <AiChatbotsModule
             onOpenRawJson={setRawJsonTarget}
             onPreviewImage={setLightboxImage}
           />

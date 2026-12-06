@@ -8,7 +8,9 @@ import {
   Code2,
   Crown,
   ExternalLink,
+  Network,
   Plus,
+  RotateCcw,
   Save,
   Search,
   Settings2,
@@ -26,6 +28,7 @@ import type {
   HostLevel,
   HostUpgradeTier,
   HostWithdrawal,
+  NormalizedUser,
   RawJsonTarget,
 } from '../../types/honybee';
 import { formatNumber, formatTimestamp } from '../../utils/adapters';
@@ -38,9 +41,52 @@ interface HostsModuleProps {
   onPreviewImage: (img: { url: string; caption?: string }) => void;
 }
 
-type HostsSubTab = 'settings' | 'applications' | 'directory' | 'payouts';
+type HostsSubTab = 'applications' | 'directory' | 'hive' | 'payouts' | 'settings';
 
 const HOST_LEVELS: HostLevel[] = ['Bronze', 'Silver', 'Gold', 'Diamond'];
+
+const DEFAULT_FOUR_BEE_TIERS: HostUpgradeTier[] = [
+  {
+    id: 'tier_1',
+    name: 'Starter Bee',
+    priceInr: 590,
+    feeInr: 590,
+    unlockedReferralLevels: 2,
+    monthlyPayoutCapInr: 15000,
+    benefits: ['Verified Host Badge', 'Level 1-2 Referral Commission', 'Standard Chat & Voice Payouts'],
+    isActive: true,
+  },
+  {
+    id: 'tier_2',
+    name: 'Pro Bee',
+    priceInr: 5000,
+    feeInr: 5000,
+    unlockedReferralLevels: 4,
+    monthlyPayoutCapInr: 50000,
+    benefits: ['Pro Host Priority Discovery', 'Level 1-4 Referral Commission', 'AI Avatar Offline Earnings'],
+    isActive: true,
+  },
+  {
+    id: 'tier_3',
+    name: 'Elite Bee',
+    priceInr: 10000,
+    feeInr: 10000,
+    unlockedReferralLevels: 6,
+    monthlyPayoutCapInr: 150000,
+    benefits: ['Elite Feed Boost', 'Level 1-6 Referral Commission', 'Higher Monthly Payout Cap'],
+    isActive: true,
+  },
+  {
+    id: 'tier_4',
+    name: 'Queen Bee Master',
+    priceInr: 50000,
+    feeInr: 50000,
+    unlockedReferralLevels: 7,
+    monthlyPayoutCapInr: 500000,
+    benefits: ['Full 7-Level Hive Commission', 'Top Discovery Placement', 'Maximum Payout Priority'],
+    isActive: true,
+  },
+];
 
 export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: HostsModuleProps) {
   const {
@@ -49,12 +95,14 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
     appConfig,
     hostApplications,
     hostWithdrawals,
+    referralEarnings,
     violations,
     saveHostSettings,
     approveHostApplication,
     rejectHostApplication,
     updateUserProfile,
-    updateHostWithdrawalStatus,
+    markWithdrawalPaid,
+    rejectWithdrawal,
     createViolation,
     updateViolationStatus,
     deleteViolation,
@@ -63,27 +111,37 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
 
   const [subTab, setSubTab] = useState<HostsSubTab>('applications');
 
-  // Sub-tab 1: Host Settings & Tiers
+  // Sub-tab: Host Settings & Tiers
   const hs = appConfig.hostSettings;
   const [baseFee, setBaseFee] = useState(String(hs.registrationFeeBaseInr));
   const [gstFee, setGstFee] = useState(String(hs.gstInr));
   const [totalFee, setTotalFee] = useState(String(hs.totalRegistrationFeeInr));
   const [upiInstructions, setUpiInstructions] = useState(hs.upiOrPaymentInstructions);
   const [aiHostEngagement, setAiHostEngagement] = useState(hs.aiHostEngagementEnabled);
+  const [maxEngagementCoins, setMaxEngagementCoins] = useState(
+    String(hs.maxEngagementCoinsPerHost ?? 200)
+  );
   const [tiers, setTiers] = useState<HostUpgradeTier[]>(hs.upgradeTiers);
   const [savingSettings, setSavingSettings] = useState(false);
 
-  // Sub-tab 2: Applications
+  // Sub-tab: Applications
   const [appFilter, setAppFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
+  const [appTypeFilter, setAppTypeFilter] = useState<'all' | 'onboarding' | 'tier_upgrade'>('all');
   const [busyAppId, setBusyAppId] = useState<string | null>(null);
   const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({});
 
-  // Sub-tab 3: Verified Hosts & Team Tree
+  // Sub-tab: Verified Hosts & Team Tree
   const [hostSearch, setHostSearch] = useState('');
   const [expandedHostUid, setExpandedHostUid] = useState<string | null>(null);
 
-  // Sub-tab 4: Withdrawals & Violations
-  const [withdrawalFilter, setWithdrawalFilter] = useState<'all' | 'pending' | 'paid' | 'rejected'>('pending');
+  // Sub-tab: 7-Level Hive Inspector
+  const [hiveSearch, setHiveSearch] = useState('');
+  const [selectedHiveUid, setSelectedHiveUid] = useState<string>('');
+
+  // Sub-tab: Withdrawals & Violations
+  const [withdrawalFilter, setWithdrawalFilter] = useState<'all' | 'pending' | 'paid' | 'rejected'>(
+    'pending'
+  );
   const [withdrawalNotes, setWithdrawalNotes] = useState<Record<string, string>>({});
   const [busyWithdrawalId, setBusyWithdrawalId] = useState<string | null>(null);
 
@@ -101,24 +159,100 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
     setTotalFee(String(hs.totalRegistrationFeeInr));
     setUpiInstructions(hs.upiOrPaymentInstructions);
     setAiHostEngagement(hs.aiHostEngagementEnabled);
+    setMaxEngagementCoins(String(hs.maxEngagementCoinsPerHost ?? 200));
     setTiers(hs.upgradeTiers);
   }, [hs]);
 
-  const hosts = useMemo(() => users.filter((u) => u.isHost), [users]);
+  const hosts = useMemo(() => users.filter((u) => u.isHost || u.isVerifiedHost), [users]);
 
-  const teamMembersByHost = useMemo(() => {
-    const map = new Map<string, typeof users>();
-    for (const host of hosts) {
-      const refCodeLower = host.referralCode.toLowerCase();
-      const referred = users.filter((u) => {
-        if (u.uid === host.uid || !u.referredBy) return false;
-        const rb = u.referredBy.toLowerCase();
-        return rb === host.uid.toLowerCase() || (refCodeLower && rb === refCodeLower);
-      });
-      map.set(host.uid, referred);
+  useEffect(() => {
+    if (!selectedHiveUid && hosts.length > 0) {
+      setSelectedHiveUid(hosts[0].uid);
+    } else if (!selectedHiveUid && users.length > 0) {
+      setSelectedHiveUid(users[0].uid);
+    }
+  }, [hosts, users, selectedHiveUid]);
+
+  // Direct referred map for every user/host
+  const directChildrenByUid = useMemo(() => {
+    const codeToUid = new Map<string, string>();
+    for (const u of users) {
+      codeToUid.set(u.uid.toLowerCase(), u.uid);
+      if (u.referralCode) {
+        codeToUid.set(u.referralCode.toLowerCase(), u.uid);
+      }
+    }
+
+    const map = new Map<string, NormalizedUser[]>();
+    for (const u of users) {
+      const parentRef = (u.referredByUid || u.referredBy || '').trim().toLowerCase();
+      if (!parentRef) continue;
+      const parentUid = codeToUid.get(parentRef);
+      if (!parentUid || parentUid === u.uid) continue;
+      const list = map.get(parentUid) ?? [];
+      list.push(u);
+      map.set(parentUid, list);
     }
     return map;
-  }, [hosts, users]);
+  }, [users]);
+
+  // Compute 7-level Hive tree for selectedHiveUid
+  const hiveTree = useMemo(() => {
+    const levels: Array<{ level: number; percent: number; members: NormalizedUser[] }> = [];
+    const percents = appConfig.monetization.referralLevelPercents;
+    if (!selectedHiveUid) return levels;
+
+    const visited = new Set<string>([selectedHiveUid]);
+    let currentFrontier = [selectedHiveUid];
+
+    for (let lvl = 1; lvl <= Math.max(7, percents.length); lvl += 1) {
+      const nextFrontier: NormalizedUser[] = [];
+      for (const parentId of currentFrontier) {
+        const children = directChildrenByUid.get(parentId) ?? [];
+        for (const child of children) {
+          if (!visited.has(child.uid)) {
+            visited.add(child.uid);
+            nextFrontier.push(child);
+          }
+        }
+      }
+      levels.push({
+        level: lvl,
+        percent: percents[lvl - 1] ?? 0,
+        members: nextFrontier,
+      });
+      currentFrontier = nextFrontier.map((m) => m.uid);
+    }
+    return levels;
+  }, [selectedHiveUid, directChildrenByUid, appConfig.monetization.referralLevelPercents]);
+
+  const selectedHiveUser = selectedHiveUid ? userMap.get(selectedHiveUid) ?? null : null;
+  const selectedHiveUpline = useMemo(() => {
+    if (!selectedHiveUser) return null;
+    const refStr = (selectedHiveUser.referredByUid || selectedHiveUser.referredBy || '').trim();
+    if (!refStr) return null;
+    return (
+      userMap.get(refStr) ??
+      users.find((u) => u.referralCode && u.referralCode.toLowerCase() === refStr.toLowerCase()) ??
+      null
+    );
+  }, [selectedHiveUser, userMap, users]);
+
+  const selectedHiveEarnings = useMemo(() => {
+    if (!selectedHiveUid) return [];
+    return referralEarnings.filter((entry) => entry.uid === selectedHiveUid);
+  }, [selectedHiveUid, referralEarnings]);
+
+  const filteredHiveCandidates = useMemo(() => {
+    const q = hiveSearch.trim().toLowerCase();
+    if (!q) return users.slice(0, 60);
+    return users.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.uid.toLowerCase().includes(q) ||
+        u.referralCode.toLowerCase().includes(q)
+    );
+  }, [users, hiveSearch]);
 
   const filteredHosts = useMemo(() => {
     const q = hostSearch.trim().toLowerCase();
@@ -133,9 +267,12 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
   }, [hosts, hostSearch]);
 
   const filteredApplications = useMemo(() => {
-    if (appFilter === 'all') return hostApplications;
-    return hostApplications.filter((a) => a.status === appFilter);
-  }, [hostApplications, appFilter]);
+    return hostApplications.filter((a) => {
+      if (appFilter !== 'all' && a.status !== appFilter) return false;
+      if (appTypeFilter !== 'all' && a.type !== appTypeFilter) return false;
+      return true;
+    });
+  }, [hostApplications, appFilter, appTypeFilter]);
 
   const filteredWithdrawals = useMemo(() => {
     if (withdrawalFilter === 'all') return hostWithdrawals;
@@ -158,20 +295,31 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
       const b = Math.max(0, Number(baseFee) || 0);
       const g = Math.max(0, Number(gstFee) || 0);
       const t = Math.max(0, Number(totalFee) || b + g);
+      const maxEng = Math.max(0, Number(maxEngagementCoins) || 200);
+      const normalizedTiers: HostUpgradeTier[] = tiers.map((tier, idx) => {
+        const price = Math.max(0, Number(tier.priceInr || tier.feeInr) || 0);
+        return {
+          id: tier.id || `tier_${idx + 1}`,
+          name: tier.name.trim() || `Tier ${idx + 1}`,
+          priceInr: price,
+          feeInr: price,
+          unlockedReferralLevels: Math.max(1, Math.min(15, Number(tier.unlockedReferralLevels) || 2)),
+          monthlyPayoutCapInr: Math.max(0, Number(tier.monthlyPayoutCapInr) || 15000),
+          benefits: tier.benefits.map((item) => item.trim()).filter(Boolean),
+          isActive: tier.isActive,
+        };
+      });
+
       await saveHostSettings({
         registrationFeeBaseInr: b,
         gstInr: g,
         totalRegistrationFeeInr: t,
         upiOrPaymentInstructions: upiInstructions.trim(),
         aiHostEngagementEnabled: aiHostEngagement,
-        upgradeTiers: tiers.map((tier, idx) => ({
-          id: tier.id || `tier_${idx}`,
-          name: tier.name.trim() || `Tier ${idx + 1}`,
-          feeInr: Math.max(0, Number(tier.feeInr) || 0),
-          isActive: tier.isActive,
-        })),
+        maxEngagementCoinsPerHost: maxEng,
+        upgradeTiers: normalizedTiers,
       });
-      toast('success', 'Host settings & tiers saved', 'Updated /appConfig/hostSettings.');
+      toast('success', 'Host settings & tiers saved', 'Updated /appConfig/hostSettings & /tiers.');
     } catch (err) {
       toast('error', 'Failed to save host settings', toSafeErrorMessage(err));
     } finally {
@@ -185,10 +333,10 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
       const { bonusCreditedTo } = await approveHostApplication(app);
       toast(
         'success',
-        'Host application approved',
+        app.type === 'tier_upgrade' ? 'Tier upgrade approved' : 'Host application approved',
         bonusCreditedTo
-          ? `Promoted to ${app.requestedTier} & credited ₹${appConfig.monetization.directHostReferralBonusInr} referral bonus to ${bonusCreditedTo}.`
-          : `Promoted ${app.userName || app.uid} to verified Host (${app.requestedTier}).`
+          ? `Promoted to ${app.targetTier || app.requestedTier} & credited ₹${appConfig.monetization.directHostReferralBonusInr} referral bonus to ${bonusCreditedTo}.`
+          : `Promoted ${app.userName || app.uid} to verified Host (${app.targetTier || app.requestedTier}).`
       );
     } catch (err) {
       toast('error', 'Approval failed', toSafeErrorMessage(err));
@@ -209,20 +357,29 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
     }
   };
 
-  const handleWithdrawalAction = async (w: HostWithdrawal, status: 'paid' | 'rejected') => {
+  const handleMarkWithdrawalPaid = async (w: HostWithdrawal) => {
     setBusyWithdrawalId(w.id);
     try {
-      await updateHostWithdrawalStatus(
-        w.id,
-        status,
-        withdrawalNotes[w.id] || (status === 'paid' ? 'Paid by admin' : 'Rejected by admin')
-      );
+      await markWithdrawalPaid(w, withdrawalNotes[w.id] || 'PAID_BY_ADMIN');
       toast(
-        status === 'paid' ? 'success' : 'info',
-        status === 'paid' ? 'Withdrawal marked Paid' : 'Withdrawal rejected'
+        'success',
+        'Withdrawal marked as Paid',
+        `Updated /hostWithdrawals/${w.id} and logged payout in /transactions.`
       );
     } catch (err) {
-      toast('error', 'Failed to update withdrawal', toSafeErrorMessage(err));
+      toast('error', 'Failed to mark paid', toSafeErrorMessage(err));
+    } finally {
+      setBusyWithdrawalId(null);
+    }
+  };
+
+  const handleRejectWithdrawal = async (w: HostWithdrawal) => {
+    setBusyWithdrawalId(w.id);
+    try {
+      await rejectWithdrawal(w, withdrawalNotes[w.id] || 'Rejected by admin');
+      toast('info', 'Withdrawal rejected', 'Balance restored if previously deducted.');
+    } catch (err) {
+      toast('error', 'Failed to reject withdrawal', toSafeErrorMessage(err));
     } finally {
       setBusyWithdrawalId(null);
     }
@@ -263,11 +420,11 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Hosts &amp; Hive Network
+            Hosts, Tiers &amp; 7-Level Hive Network
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Manage ₹590 host onboarding, upgrade tiers, verified host directory, referral teams,
-            payouts, and policy violations.
+            Manage ₹590 host onboarding, 4-tier upgrades (₹590 / ₹5K / ₹10K / ₹50K), verified host
+            directory, 7-level Hive referral teams, payouts, and policy violations.
           </p>
         </div>
 
@@ -287,7 +444,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
         </button>
       </div>
 
-      {/* 4 Sub-Tab Bar */}
+      {/* 5 Sub-Tab Bar */}
       <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.08] bg-[#121216] p-1.5">
         {[
           {
@@ -303,16 +460,22 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
             badge: hosts.length,
           },
           {
+            key: 'hive' as const,
+            label: '7-Level Hive Inspector',
+            icon: Network,
+            badge: undefined,
+          },
+          {
             key: 'payouts' as const,
-            label: 'Payouts & Violations',
+            label: 'Withdrawals & Violations',
             icon: Wallet,
-            badge: pendingWithdrawalsCount + violations.filter((v) => v.status === 'active').length,
+            badge: pendingWithdrawalsCount,
           },
           {
             key: 'settings' as const,
-            label: 'Host Settings & Tiers',
+            label: 'Host Settings & 4 Tiers',
             icon: Settings2,
-            badge: undefined,
+            badge: tiers.length,
           },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -344,23 +507,33 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
         })}
       </div>
 
-      {/* SUB-TAB 1: HOST SETTINGS & TIERS (/appConfig/hostSettings) */}
+      {/* SUB-TAB: HOST SETTINGS & TIERS (/appConfig/hostSettings) */}
       {subTab === 'settings' && (
         <form
           onSubmit={handleSaveHostSettings}
           className="space-y-6 rounded-2xl border border-white/[0.08] bg-[#121216] p-6"
         >
-          <div className="border-b border-white/[0.06] pb-4">
-            <h3 className="font-display text-base font-semibold text-zinc-100">
-              Host Onboarding Fee &amp; Upgrade Tiers (/appConfig/hostSettings)
-            </h3>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              Configure base registration fee, GST, payment instructions, AI Host engagement toggle,
-              and upgrade tier pricing.
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-4">
+            <div>
+              <h3 className="font-display text-base font-semibold text-zinc-100">
+                Host Onboarding Fee &amp; 4-Tier Upgrade Matrix (/appConfig/hostSettings)
+              </h3>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                Configure base registration fee, GST, UPI payment instructions, AI Host engagement cap,
+                and the 4 Bee tiers (`tier_1` to `tier_4`).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTiers(DEFAULT_FOUR_BEE_TIERS)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#09090B] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-amber-400"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset 4 Default Bee Tiers
+            </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">
                 Registration Base Fee (₹ INR)
@@ -403,6 +576,21 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                 className="w-full rounded-xl border border-amber-500/40 bg-[#09090B] px-3.5 py-2.5 font-mono text-sm font-semibold text-amber-400 tabular-nums focus:border-amber-500/70 focus:outline-none"
               />
             </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                Max AI Engagement Coins / Host
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={maxEngagementCoins}
+                onChange={(e) => setMaxEngagementCoins(e.target.value)}
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-zinc-100 tabular-nums focus:border-amber-500/60 focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] text-zinc-500">
+                Saved to <span className="font-mono">maxEngagementCoinsPerHost</span>
+              </p>
+            </div>
           </div>
 
           <div>
@@ -422,7 +610,8 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
             <div>
               <p className="text-sm font-medium text-zinc-100">AI Host Engagement Enabled</p>
               <p className="text-xs text-zinc-500">
-                Allow verified Hosts&apos; AI Avatars to engage users automatically while offline
+                Allow verified Hosts&apos; AI Avatars to engage users automatically while offline (up to{' '}
+                {maxEngagementCoins || 200} coins cap)
               </p>
             </div>
             <button
@@ -442,16 +631,32 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
             </button>
           </label>
 
-          {/* Editable Upgrade Tiers */}
-          <div className="space-y-3 rounded-xl border border-white/[0.07] bg-[#09090B] p-4">
+          {/* Editable 4-Tier Matrix (/appConfig/hostSettings/tiers) */}
+          <div className="space-y-4 rounded-xl border border-white/[0.07] bg-[#09090B] p-4">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-zinc-200">Host Upgrade Tiers</p>
+              <div>
+                <p className="text-xs font-semibold text-zinc-200">
+                  Host Tiers (/appConfig/hostSettings/tiers)
+                </p>
+                <p className="text-[11px] text-zinc-500">
+                  Starter Bee (₹590) · Pro Bee (₹5,000) · Elite Bee (₹10,000) · Queen Bee Master (₹50,000)
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() =>
                   setTiers((prev) => [
                     ...prev,
-                    { id: `tier_${Date.now().toString(36)}`, name: 'New Tier', feeInr: 2500, isActive: true },
+                    {
+                      id: `tier_${prev.length + 1}`,
+                      name: `Bee Tier ${prev.length + 1}`,
+                      priceInr: 15000,
+                      feeInr: 15000,
+                      unlockedReferralLevels: 5,
+                      monthlyPayoutCapInr: 100000,
+                      benefits: ['Verified Host Badge', 'Multi-level Referral Bonus'],
+                      isActive: true,
+                    },
                   ])
                 }
                 className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121216] px-2.5 py-1 text-xs font-medium text-amber-400 hover:border-amber-500/40"
@@ -461,61 +666,131 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
               </button>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {tiers.map((tier, idx) => (
                 <div
                   key={tier.id}
-                  className="grid grid-cols-1 gap-2.5 sm:grid-cols-12 items-center rounded-lg border border-white/[0.06] bg-[#121216] p-3"
+                  className="space-y-3 rounded-xl border border-white/[0.08] bg-[#121216] p-4"
                 >
-                  <div className="sm:col-span-5">
-                    <label className="mb-1 block text-[10px] text-zinc-500">Tier Name</label>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-amber-300">
+                      {tier.id}
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <label className="inline-flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={tier.isActive}
+                          onChange={(e) => {
+                            const next = [...tiers];
+                            next[idx] = { ...tier, isActive: e.target.checked };
+                            setTiers(next);
+                          }}
+                          className="h-3.5 w-3.5 rounded accent-amber-500"
+                        />
+                        Active
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setTiers((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label="Remove tier"
+                        className="rounded-lg p-1 text-zinc-500 hover:bg-rose-500/10 hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">Tier Name</label>
+                      <input
+                        type="text"
+                        value={tier.name}
+                        onChange={(e) => {
+                          const next = [...tiers];
+                          next[idx] = { ...tier, name: e.target.value };
+                          setTiers(next);
+                        }}
+                        className="w-full rounded-lg border border-white/[0.08] bg-[#09090B] px-3 py-1.5 text-sm text-zinc-100 focus:border-amber-500/60 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">
+                        Price (₹ INR / priceInr)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={tier.priceInr ?? tier.feeInr}
+                        onChange={(e) => {
+                          const val = Number(e.target.value) || 0;
+                          const next = [...tiers];
+                          next[idx] = { ...tier, priceInr: val, feeInr: val };
+                          setTiers(next);
+                        }}
+                        className="w-full rounded-lg border border-white/[0.08] bg-[#09090B] px-3 py-1.5 font-mono text-sm text-amber-400 tabular-nums focus:border-amber-500/60 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">
+                        Unlocked Referral Levels (1–7)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={15}
+                        value={tier.unlockedReferralLevels}
+                        onChange={(e) => {
+                          const next = [...tiers];
+                          next[idx] = {
+                            ...tier,
+                            unlockedReferralLevels: Number(e.target.value) || 1,
+                          };
+                          setTiers(next);
+                        }}
+                        className="w-full rounded-lg border border-white/[0.08] bg-[#09090B] px-3 py-1.5 font-mono text-sm text-zinc-100 tabular-nums focus:border-amber-500/60 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">
+                        Monthly Payout Cap (₹ INR)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={tier.monthlyPayoutCapInr}
+                        onChange={(e) => {
+                          const next = [...tiers];
+                          next[idx] = {
+                            ...tier,
+                            monthlyPayoutCapInr: Number(e.target.value) || 0,
+                          };
+                          setTiers(next);
+                        }}
+                        className="w-full rounded-lg border border-white/[0.08] bg-[#09090B] px-3 py-1.5 font-mono text-sm text-emerald-400 tabular-nums focus:border-amber-500/60 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] text-zinc-400">
+                      Benefits (comma-separated)
+                    </label>
                     <input
                       type="text"
-                      value={tier.name}
+                      value={tier.benefits.join(', ')}
                       onChange={(e) => {
                         const next = [...tiers];
-                        next[idx] = { ...tier, name: e.target.value };
+                        next[idx] = {
+                          ...tier,
+                          benefits: e.target.value.split(',').map((s) => s.trim()),
+                        };
                         setTiers(next);
                       }}
-                      className="w-full rounded-lg border border-white/[0.08] bg-[#09090B] px-3 py-1.5 text-sm text-zinc-100 focus:border-amber-500/60 focus:outline-none"
+                      placeholder="Verified Badge, Level 1-4 Commission, AI Avatar..."
+                      className="w-full rounded-lg border border-white/[0.08] bg-[#09090B] px-3 py-1.5 text-xs text-zinc-200 focus:border-amber-500/60 focus:outline-none"
                     />
-                  </div>
-                  <div className="sm:col-span-4">
-                    <label className="mb-1 block text-[10px] text-zinc-500">Fee (₹ INR)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={tier.feeInr}
-                      onChange={(e) => {
-                        const next = [...tiers];
-                        next[idx] = { ...tier, feeInr: Number(e.target.value) || 0 };
-                        setTiers(next);
-                      }}
-                      className="w-full rounded-lg border border-white/[0.08] bg-[#09090B] px-3 py-1.5 font-mono text-sm text-zinc-100 tabular-nums focus:border-amber-500/60 focus:outline-none"
-                    />
-                  </div>
-                  <div className="sm:col-span-2 flex items-center gap-2 pt-3 sm:pt-4">
-                    <input
-                      type="checkbox"
-                      checked={tier.isActive}
-                      onChange={(e) => {
-                        const next = [...tiers];
-                        next[idx] = { ...tier, isActive: e.target.checked };
-                        setTiers(next);
-                      }}
-                      className="h-4 w-4 rounded accent-amber-500"
-                    />
-                    <span className="text-xs text-zinc-400">Active</span>
-                  </div>
-                  <div className="sm:col-span-1 flex justify-end pt-2 sm:pt-4">
-                    <button
-                      type="button"
-                      onClick={() => setTiers((prev) => prev.filter((_, i) => i !== idx))}
-                      aria-label="Remove tier"
-                      className="rounded-lg p-1.5 text-zinc-500 hover:bg-rose-500/10 hover:text-rose-400"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
                   </div>
                 </div>
               ))}
@@ -529,60 +804,103 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
               className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-amber-400 transition-colors disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
-              {savingSettings ? 'Saving...' : 'Save Host Settings & Tiers'}
+              {savingSettings ? 'Saving...' : 'Save Host Settings & 4 Tiers'}
             </button>
           </div>
         </form>
       )}
 
-      {/* SUB-TAB 2: HOST & TIER APPLICATIONS (/hostApplications) */}
+      {/* SUB-TAB: HOST & TIER APPLICATIONS (/hostApplications) */}
       {subTab === 'applications' && (
         <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216]">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
-            <h3 className="font-display text-sm font-semibold text-zinc-100">
-              Host Onboarding &amp; Tier Upgrade Applications (/hostApplications)
-            </h3>
-            <div className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#09090B] p-1">
-              {(['pending', 'approved', 'rejected', 'all'] as const).map((status) => (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => setAppFilter(status)}
-                  className={`rounded-lg px-3 py-1 text-xs font-medium capitalize transition-colors ${
-                    appFilter === status
-                      ? 'bg-amber-500 text-zinc-950 font-semibold'
-                      : 'text-zinc-400 hover:text-zinc-100'
-                  }`}
-                >
-                  {status}
-                </button>
-              ))}
+            <div>
+              <h3 className="font-display text-sm font-semibold text-zinc-100">
+                Host Onboarding &amp; Tier Upgrade Queue (/hostApplications)
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Filter by status and application type (`onboarding` vs `tier_upgrade`). One-click
+                approve is idempotent (`bonusCredited` guard).
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#09090B] p-1">
+                {(
+                  [
+                    { key: 'all', label: 'All Types' },
+                    { key: 'onboarding', label: 'Onboarding (₹590)' },
+                    { key: 'tier_upgrade', label: 'Tier Upgrades' },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setAppTypeFilter(t.key)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                      appTypeFilter === t.key
+                        ? 'bg-white/[0.12] text-zinc-100 font-semibold'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#09090B] p-1">
+                {(['pending', 'approved', 'rejected', 'all'] as const).map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setAppFilter(status)}
+                    className={`rounded-lg px-3 py-1 text-xs font-medium capitalize transition-colors ${
+                      appFilter === status
+                        ? 'bg-amber-500 text-zinc-950 font-semibold'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    {status}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
           {filteredApplications.length === 0 ? (
             <div className="px-6 py-16 text-center text-sm text-zinc-500">
-              No {appFilter === 'all' ? '' : appFilter} host applications in{' '}
-              <span className="font-mono">/hostApplications</span>.
+              No matching host applications in <span className="font-mono">/hostApplications</span>.
             </div>
           ) : (
             <div className="divide-y divide-white/[0.06]">
               {filteredApplications.map((app) => {
                 const user = userMap.get(app.uid);
-                const referrer = app.referredByHostUid
-                  ? userMap.get(app.referredByHostUid)
-                  : user?.referredBy
-                    ? userMap.get(user.referredBy)
-                    : undefined;
+                const referrer = app.referredByUid
+                  ? userMap.get(app.referredByUid)
+                  : app.referredByCode
+                    ? users.find(
+                        (u) =>
+                          u.referralCode &&
+                          u.referralCode.toLowerCase() === app.referredByCode.toLowerCase()
+                      )
+                    : user?.referredBy
+                      ? userMap.get(user.referredBy)
+                      : undefined;
+                const genderVal = app.gender || user?.gender || '';
+                const phoneVal = app.phone || user?.phone || '';
+                const bioVal = app.bio || user?.bio || '';
+
                 return (
-                  <div key={app.id} className="p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div
+                    key={app.id}
+                    className="p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
+                  >
                     <div className="flex items-start gap-3.5 min-w-0">
                       <UserAvatar
                         src={user?.avatar || ''}
                         name={user?.name || app.userName || app.uid}
                         size="md"
                       />
-                      <div className="min-w-0 space-y-1">
+                      <div className="min-w-0 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
@@ -593,7 +911,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                           </button>
                           <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
                             {app.type === 'tier_upgrade' ? 'Tier Upgrade' : '₹590 Onboarding'} ·{' '}
-                            {app.requestedTier}
+                            {app.targetTier || app.requestedTier}
                           </span>
                           <span
                             className={`rounded-md px-2 py-0.5 text-[11px] font-medium capitalize ${
@@ -606,36 +924,61 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                           >
                             {app.status}
                           </span>
+                          {app.bonusCredited && (
+                            <span className="rounded-md bg-emerald-500/12 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                              Referral Bonus Credited
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400 font-mono">
                           <span>UID: {app.uid || '—'}</span>
                           <span>Amount: ₹{formatNumber(app.amountInr)}</span>
-                          {app.paymentRef && <span>UTR/Ref: {app.paymentRef}</span>}
+                          {app.paymentRef && <span>UPI Ref/UTR: {app.paymentRef}</span>}
+                          {genderVal && <span>Gender: {genderVal}</span>}
+                          {phoneVal && <span>Phone: {phoneVal}</span>}
                           <span>{formatTimestamp(app.createdAt)}</span>
                         </div>
 
-                        {(app.referredByHostUid || user?.referredBy) && (
+                        {bioVal && (
+                          <p className="text-xs text-zinc-300 max-w-2xl line-clamp-2">
+                            Bio: {bioVal}
+                          </p>
+                        )}
+
+                        {(app.referredByCode || app.referredByUid || user?.referredBy) && (
                           <p className="text-xs text-emerald-400">
-                            Referred by Host: {referrer?.name || app.referredByHostUid || user?.referredBy}{' '}
-                            (auto-credits ₹{appConfig.monetization.directHostReferralBonusInr} on approval)
+                            Referred by:{' '}
+                            <span className="font-semibold">
+                              {referrer?.name || app.referredByCode || app.referredByUid || user?.referredBy}
+                            </span>{' '}
+                            {app.referredByCode ? `(Code: ${app.referredByCode})` : ''} · Direct bonus ₹
+                            {appConfig.monetization.directHostReferralBonusInr}
                           </p>
                         )}
 
                         {app.screenshotUrl && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onPreviewImage({
-                                url: app.screenshotUrl,
-                                caption: `Payment Proof · ${app.userName || app.uid}`,
-                              })
-                            }
-                            className="inline-flex items-center gap-1 text-xs text-amber-400 hover:underline pt-0.5"
-                          >
-                            <ExternalLink className="h-3 w-3" />
-                            View Payment Screenshot
-                          </button>
+                          <div className="pt-1 flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onPreviewImage({
+                                  url: app.screenshotUrl,
+                                  caption: `Payment Receipt · ${app.userName || app.uid} (₹${app.amountInr})`,
+                                })
+                              }
+                              className="group inline-flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
+                            >
+                              <img
+                                src={app.screenshotUrl}
+                                alt="Payment receipt thumbnail"
+                                referrerPolicy="no-referrer"
+                                className="h-6 w-6 rounded object-cover"
+                              />
+                              <span>Preview Payment Screenshot</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -649,7 +992,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                             onChange={(e) =>
                               setRejectNotes((prev) => ({ ...prev, [app.id]: e.target.value }))
                             }
-                            placeholder="Optional note / reason"
+                            placeholder="Rejection reason / note"
                             className="rounded-lg border border-white/[0.08] bg-[#09090B] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
                           />
                           <button
@@ -659,7 +1002,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            Approve Host
+                            One-Click Approve
                           </button>
                           <button
                             type="button"
@@ -695,13 +1038,13 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
         </section>
       )}
 
-      {/* SUB-TAB 3: VERIFIED HOSTS & TEAM TREE (/users where isHost === true) */}
+      {/* SUB-TAB: VERIFIED HOSTS & TEAM TREE (/users where isHost === true) */}
       {subTab === 'directory' && (
         <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216]">
           <div className="flex flex-col gap-3 border-b border-white/[0.06] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-display text-sm font-semibold text-zinc-100">
-                Verified Hosts &amp; Hive Team Directory ({hosts.length})
+                Verified Hosts &amp; Direct Team Directory ({hosts.length})
               </h3>
               <p className="text-xs text-zinc-500">
                 Live view of <span className="font-mono">/users</span> where{' '}
@@ -727,20 +1070,20 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[920px] border-collapse text-left">
+              <table className="w-full min-w-[960px] border-collapse text-left">
                 <thead>
                   <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-500">
-                    <th className="px-5 py-3">Host</th>
+                    <th className="px-5 py-3">Host &amp; Tier</th>
                     <th className="px-4 py-3">Green Tick</th>
                     <th className="px-4 py-3">Level &amp; Rating</th>
-                    <th className="px-4 py-3">Today / Lifetime Earnings</th>
-                    <th className="px-4 py-3">AI Avatar</th>
-                    <th className="px-4 py-3">Referred Team</th>
+                    <th className="px-4 py-3">Host &amp; Referral Balances</th>
+                    <th className="px-4 py-3">AI Avatar Mode</th>
+                    <th className="px-4 py-3">Hive Team</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.06] text-sm">
                   {filteredHosts.map((host) => {
-                    const team = teamMembersByHost.get(host.uid) ?? [];
+                    const team = directChildrenByUid.get(host.uid) ?? [];
                     const isExpanded = expandedHostUid === host.uid;
                     return (
                       <React.Fragment key={host.uid}>
@@ -757,7 +1100,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                                   {host.name}
                                 </button>
                                 <p className="font-mono text-[11px] text-zinc-500">
-                                  {host.hostTier || 'Starter'} · {host.uid.slice(0, 12)}
+                                  {host.hostTier || 'tier_1'} · {host.uid.slice(0, 12)}
                                 </p>
                               </div>
                             </div>
@@ -817,60 +1160,73 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                               </select>
                               <span className="inline-flex items-center gap-1 font-mono text-xs text-amber-400 tabular-nums">
                                 <Star className="h-3 w-3 fill-amber-400" />
-                                {host.starRating.toFixed(1)}
+                                {host.starRating.toFixed(1)} ({host.ratingCount})
                               </span>
                             </div>
                           </td>
 
                           <td className="px-4 py-3.5 font-mono text-xs tabular-nums">
                             <p className="text-zinc-200">
-                              Today: {formatNumber(host.todayEarnedCoins)} c (₹
-                              {coinsToHostInr(host.todayEarnedCoins).toFixed(0)})
+                              Earned: {formatNumber(host.hostEarnedCoins)} c (₹
+                              {coinsToHostInr(host.hostEarnedCoins).toFixed(0)})
                             </p>
                             <p className="text-emerald-400">
-                              Life: {formatNumber(host.lifetimeEarnedCoins)} c (₹
-                              {coinsToHostInr(host.lifetimeEarnedCoins).toFixed(0)})
-                              {host.hostWalletInr > 0 && ` · Wallet ₹${formatNumber(host.hostWalletInr)}`}
+                              Total: {formatNumber(host.hostTotalEarnedCoins)} c · Ref: ₹
+                              {formatNumber(host.referralEarnedInr)}
                             </p>
                           </td>
 
                           <td className="px-4 py-3.5">
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                const nextMode = host.aiAvatarMode === 'auto' ? 'manual' : 'auto';
                                 void updateUserProfile(host.uid, {
-                                  aiAvatarEnabled: !host.aiAvatarEnabled,
+                                  aiAvatarMode: nextMode,
+                                  aiAvatarEnabled: nextMode === 'auto',
                                 })
                                   .then(() =>
                                     toast(
                                       'info',
-                                      `AI Avatar ${!host.aiAvatarEnabled ? 'enabled' : 'disabled'} for ${host.name}`
+                                      `AI Avatar mode switched to ${nextMode.toUpperCase()} for ${host.name}`
                                     )
                                   )
                                   .catch((err) =>
                                     toast('error', 'Update failed', toSafeErrorMessage(err))
-                                  )
-                              }
-                              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium ${
-                                host.aiAvatarEnabled
+                                  );
+                              }}
+                              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium uppercase ${
+                                host.aiAvatarMode === 'auto'
                                   ? 'bg-purple-500/15 text-purple-300'
                                   : 'bg-zinc-800 text-zinc-400'
                               }`}
                             >
                               <Bot className="h-3.5 w-3.5" />
-                              {host.aiAvatarEnabled ? 'Active' : 'Off'}
+                              {host.aiAvatarMode}
                             </button>
                           </td>
 
                           <td className="px-4 py-3.5">
-                            <button
-                              type="button"
-                              onClick={() => setExpandedHostUid(isExpanded ? null : host.uid)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#09090B] px-2.5 py-1 font-mono text-xs text-zinc-300 hover:border-amber-500/40 hover:text-amber-400 tabular-nums"
-                            >
-                              <Users className="h-3.5 w-3.5" />
-                              {team.length} members
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setExpandedHostUid(isExpanded ? null : host.uid)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#09090B] px-2.5 py-1 font-mono text-xs text-zinc-300 hover:border-amber-500/40 hover:text-amber-400 tabular-nums"
+                              >
+                                <Users className="h-3.5 w-3.5" />
+                                {team.length} L1
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedHiveUid(host.uid);
+                                  setSubTab('hive');
+                                }}
+                                className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/20"
+                              >
+                                7-Lvl Hive
+                              </button>
+                            </div>
                           </td>
                         </tr>
 
@@ -878,7 +1234,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                           <tr className="bg-[#09090B]/60">
                             <td colSpan={6} className="px-6 py-4">
                               <p className="mb-2 text-xs font-semibold text-zinc-300">
-                                Direct Referred Team for {host.name} ({team.length})
+                                Direct Level-1 Referred Team for {host.name} ({team.length})
                               </p>
                               {team.length === 0 ? (
                                 <p className="text-xs text-zinc-500">
@@ -917,7 +1273,226 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
         </section>
       )}
 
-      {/* SUB-TAB 4: PAYOUT REQUESTS & VIOLATIONS (/hostWithdrawals & /violations) */}
+      {/* SUB-TAB: 7-LEVEL HIVE REFERRAL INSPECTOR */}
+      {subTab === 'hive' && (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
+          {/* Left selector */}
+          <section className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5 space-y-4 xl:col-span-4">
+            <div>
+              <h3 className="font-display text-base font-semibold text-zinc-100">
+                7-Level Referral (&quot;Hive&quot;) Inspector
+              </h3>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                Search any user or host to inspect their referral code, upline, L1–L7 downline team,
+                and live <span className="font-mono">/referralEarnings</span> history.
+              </p>
+            </div>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+              <input
+                type="text"
+                value={hiveSearch}
+                onChange={(e) => setHiveSearch(e.target.value)}
+                placeholder="Search user name, UID, referral code..."
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] py-2 pl-9 pr-3 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
+              />
+            </div>
+
+            <div className="max-h-[420px] space-y-1.5 overflow-y-auto pr-1">
+              {filteredHiveCandidates.map((u) => {
+                const active = u.uid === selectedHiveUid;
+                const l1Count = directChildrenByUid.get(u.uid)?.length ?? 0;
+                return (
+                  <button
+                    key={u.uid}
+                    type="button"
+                    onClick={() => setSelectedHiveUid(u.uid)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
+                      active
+                        ? 'border-amber-500/50 bg-amber-500/12 text-zinc-100'
+                        : 'border-white/[0.06] bg-[#09090B] text-zinc-300 hover:border-white/[0.15]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <UserAvatar src={u.avatar} name={u.name} size="sm" />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold">{u.name}</p>
+                        <p className="truncate font-mono text-[10px] text-zinc-500">
+                          Code: {u.referralCode || '—'} · Ref ₹{formatNumber(u.referralEarnedInr)}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-amber-300">
+                      {l1Count} L1
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Right 7-level breakdown + /referralEarnings */}
+          <section className="space-y-6 xl:col-span-8">
+            {!selectedHiveUser ? (
+              <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-12 text-center text-sm text-zinc-500">
+                Select a user or host on the left to inspect their 7-level Hive network.
+              </div>
+            ) : (
+              <>
+                <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.06] pb-4">
+                    <div className="flex items-center gap-3">
+                      <UserAvatar
+                        src={selectedHiveUser.avatar}
+                        name={selectedHiveUser.name}
+                        size="md"
+                      />
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-display text-base font-semibold text-zinc-100">
+                            {selectedHiveUser.name}
+                          </h4>
+                          {selectedHiveUser.isVerifiedHost && (
+                            <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                              Verified Host ({selectedHiveUser.hostTier})
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-mono text-xs text-zinc-400">
+                          UID: {selectedHiveUser.uid} · Referral Code:{' '}
+                          <span className="text-amber-400 font-semibold">
+                            {selectedHiveUser.referralCode || 'None'}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-right font-mono">
+                      <p className="text-xs text-zinc-400">Total Referral Earned</p>
+                      <p className="text-lg font-bold text-emerald-400 tabular-nums">
+                        ₹{formatNumber(selectedHiveUser.referralEarnedInr)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#09090B] px-4 py-2.5 text-xs">
+                    <span className="text-zinc-400">Upline Sponsor (referredByUid):</span>
+                    {selectedHiveUpline ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedHiveUid(selectedHiveUpline.uid)}
+                        className="font-semibold text-amber-400 hover:underline"
+                      >
+                        {selectedHiveUpline.name} ({selectedHiveUpline.uid})
+                      </button>
+                    ) : (
+                      <span className="font-mono text-zinc-500">
+                        {selectedHiveUser.referredByUid || selectedHiveUser.referredBy || 'No Upline (Root)'}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* L1 - L7 Breakdown */}
+                  <div className="space-y-2.5">
+                    {hiveTree.map((row) => (
+                      <div
+                        key={row.level}
+                        className="rounded-xl border border-white/[0.06] bg-[#09090B] p-3.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-xs font-bold text-amber-300">
+                              Level {row.level}
+                            </span>
+                            <span className="font-mono text-xs text-zinc-400">
+                              Commission: {row.percent}%
+                            </span>
+                          </div>
+                          <span className="font-mono text-xs font-semibold text-zinc-200 tabular-nums">
+                            {row.members.length} member{row.members.length === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                        {row.members.length > 0 && (
+                          <div className="mt-2.5 flex flex-wrap gap-1.5">
+                            {row.members.map((m) => (
+                              <button
+                                key={m.uid}
+                                type="button"
+                                onClick={() => onInspectUser(m.uid)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121216] px-2.5 py-1 text-xs text-zinc-200 hover:border-amber-500/40"
+                              >
+                                <span>{m.name}</span>
+                                {m.isHost && (
+                                  <span className="rounded bg-emerald-500/15 px-1.5 py-0.2 text-[10px] text-emerald-300">
+                                    Host
+                                  </span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* /referralEarnings History Table */}
+                <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216]">
+                  <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+                    <h4 className="font-display text-sm font-semibold text-zinc-100">
+                      Referral Earnings History (/referralEarnings/{selectedHiveUser.uid})
+                    </h4>
+                    <span className="font-mono text-xs text-zinc-500 tabular-nums">
+                      {selectedHiveEarnings.length} entries
+                    </span>
+                  </div>
+                  {selectedHiveEarnings.length === 0 ? (
+                    <div className="px-6 py-10 text-center text-xs text-zinc-500">
+                      No records in <span className="font-mono">/referralEarnings/{selectedHiveUser.uid}</span> yet.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-white/[0.08] text-zinc-500">
+                            <th className="px-5 py-3">Date / Time</th>
+                            <th className="px-4 py-3">Level</th>
+                            <th className="px-4 py-3">From User</th>
+                            <th className="px-4 py-3">Reason</th>
+                            <th className="px-5 py-3 text-right">Amount</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/[0.06]">
+                          {selectedHiveEarnings.map((entry) => (
+                            <tr key={entry.id} className="hover:bg-white/[0.02]">
+                              <td className="px-5 py-3 font-mono text-zinc-400">
+                                {entry.dateKey} · {formatTimestamp(entry.timestamp)}
+                              </td>
+                              <td className="px-4 py-3 font-mono text-amber-300">L{entry.level}</td>
+                              <td className="px-4 py-3 text-zinc-200">
+                                {entry.fromName || entry.fromUid || '—'}
+                              </td>
+                              <td className="px-4 py-3 text-zinc-400">{entry.reason}</td>
+                              <td className="px-5 py-3 text-right font-mono font-semibold text-emerald-400 tabular-nums">
+                                {entry.amountInr > 0
+                                  ? `₹${formatNumber(entry.amountInr)}`
+                                  : `${formatNumber(entry.coins)} c`}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* SUB-TAB: PAYOUT REQUESTS & VIOLATIONS (/hostWithdrawals & /violations) */}
       {subTab === 'payouts' && (
         <div className="space-y-8">
           {/* Host Withdrawals */}
@@ -925,9 +1500,14 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
               <div className="flex items-center gap-2">
                 <Wallet className="h-4 w-4 text-amber-400" />
-                <h3 className="font-display text-sm font-semibold text-zinc-100">
-                  Host Payout Requests (/hostWithdrawals)
-                </h3>
+                <div>
+                  <h3 className="font-display text-sm font-semibold text-zinc-100">
+                    Host &amp; Referral Withdrawal Queue (/hostWithdrawals)
+                  </h3>
+                  <p className="text-xs text-zinc-500">
+                    Verify current Host + Referral balance before marking Paid or Rejecting.
+                  </p>
+                </div>
               </div>
               <div className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#09090B] p-1">
                 {(['pending', 'paid', 'rejected', 'all'] as const).map((status) => (
@@ -961,7 +1541,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                       key={w.id}
                       className="p-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
                     >
-                      <div className="space-y-1 min-w-0">
+                      <div className="space-y-1.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
@@ -990,6 +1570,30 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                             {w.status}
                           </span>
                         </div>
+
+                        {host && (
+                          <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-zinc-300">
+                            <span>
+                              Host Earned Coins:{' '}
+                              <strong className="text-amber-400">
+                                {formatNumber(host.hostEarnedCoins)} c
+                              </strong>
+                            </span>
+                            <span>
+                              Host Wallet:{' '}
+                              <strong className="text-emerald-400">
+                                ₹{formatNumber(host.hostWalletInr)}
+                              </strong>
+                            </span>
+                            <span>
+                              Referral Earned:{' '}
+                              <strong className="text-emerald-400">
+                                ₹{formatNumber(host.referralEarnedInr)}
+                              </strong>
+                            </span>
+                          </div>
+                        )}
+
                         <p className="font-mono text-xs text-zinc-400 break-all">
                           {w.upiId ? `UPI: ${w.upiId}` : ''}
                           {w.upiId && w.bankDetails ? ' · ' : ''}
@@ -998,6 +1602,8 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                         </p>
                         <p className="text-[11px] text-zinc-500">
                           Requested {formatTimestamp(w.createdAt)}
+                          {w.payoutRef ? ` · Payout UTR: ${w.payoutRef}` : ''}
+                          {w.rejectionReason ? ` · Reason: ${w.rejectionReason}` : ''}
                           {w.adminNote ? ` · Note: ${w.adminNote}` : ''}
                         </p>
                       </div>
@@ -1011,22 +1617,22 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                               onChange={(e) =>
                                 setWithdrawalNotes((prev) => ({ ...prev, [w.id]: e.target.value }))
                               }
-                              placeholder="UTR / payout note"
+                              placeholder="Payout UTR Ref or rejection reason"
                               className="rounded-lg border border-white/[0.08] bg-[#09090B] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
                             />
                             <button
                               type="button"
                               disabled={busyWithdrawalId === w.id}
-                              onClick={() => void handleWithdrawalAction(w, 'paid')}
+                              onClick={() => void handleMarkWithdrawalPaid(w)}
                               className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
-                              Mark Paid
+                              Mark as Paid
                             </button>
                             <button
                               type="button"
                               disabled={busyWithdrawalId === w.id}
-                              onClick={() => void handleWithdrawalAction(w, 'rejected')}
+                              onClick={() => void handleRejectWithdrawal(w)}
                               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/12 px-3.5 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
                             >
                               <XCircle className="h-3.5 w-3.5" />
