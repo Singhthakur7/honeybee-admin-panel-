@@ -1,4 +1,4 @@
-export const HONEYBEE_LOGO_URL = '/assets/aistudio/IMG_20261207_152611_25322fea.png';
+export const HONEYBEE_LOGO_URL = '/assets/aistudio/file_0000000040548211993db1b50d942999_37cc83c4.png';
 
 export function BrandMark({ className = 'h-9 w-9' }: { className?: string }) {
   return (
