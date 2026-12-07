@@ -12,13 +12,21 @@
 
   body {
     font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
-    background-color: #09090B;
+    background:
+      radial-gradient(circle at 12% 8%, rgba(245, 158, 11, 0.08), transparent 36%),
+      radial-gradient(circle at 88% 14%, rgba(168, 85, 247, 0.07), transparent 40%),
+      radial-gradient(circle at 50% 92%, rgba(16, 185, 129, 0.05), transparent 44%),
+      #07070a;
+    background-attachment: fixed;
     color: #F4F4F5;
     letter-spacing: 0.005em;
   }
 
   html.light-mode body {
-    background-color: #F4F6FA;
+    background:
+      radial-gradient(circle at 12% 8%, rgba(245, 158, 11, 0.1), transparent 36%),
+      radial-gradient(circle at 88% 14%, rgba(168, 85, 247, 0.08), transparent 40%),
+      #F4F6FA;
     color: #0F172A;
   }
 
@@ -35,17 +43,91 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Studio-grade Daylight Slate theme overrides when Light Mode is toggled */
-html.light-mode .bg-\[\#09090B\],
-html.light-mode .bg-\[\#09090B\]\/90,
-html.light-mode .bg-\[\#09090B\]\/70 {
-  background-color: #F4F6FA !important;
+/* Apple Liquid Glassmorphism Primitives (Borderless / Ultra-Subtle) */
+.hb-glass-card,
+.bg-\[\#121216\] {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.065) 0%,
+    rgba(255, 255, 255, 0.028) 100%
+  ) !important;
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.055) !important;
+  box-shadow:
+    0 18px 42px -14px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
 }
 
+.hb-glass-input {
+  background: rgba(255, 255, 255, 0.045);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  transition: all 0.18s ease;
+}
+
+.hb-glass-input:focus {
+  outline: none;
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(245, 158, 11, 0.45);
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.12);
+}
+
+.hb-glass-pill {
+  background: rgba(255, 255, 255, 0.055);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  transition: all 0.18s ease;
+}
+
+.hb-glass-pill:hover {
+  background: rgba(255, 255, 255, 0.095);
+}
+
+/* Soften harsh borders globally for a clean borderless glass feel */
+.border-white\/\[0\.08\],
+.border-white\/\[0\.07\],
+.border-white\/\[0\.06\],
+.border-white\/\[0\.1\],
+.border-white\/\[0\.14\] {
+  border-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+/* Studio-grade Daylight Slate theme overrides when Light Mode is toggled */
+html.light-mode .hb-glass-card,
 html.light-mode .bg-\[\#0D0D11\],
 html.light-mode .bg-\[\#121216\],
 html.light-mode .bg-\[\#121216\]\/90 {
-  background-color: #FFFFFF !important;
+  background: rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid rgba(15, 23, 42, 0.07) !important;
+  box-shadow:
+    0 14px 32px -12px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+html.light-mode .hb-glass-input {
+  background: rgba(15, 23, 42, 0.035) !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+  color: #0F172A !important;
+  box-shadow: none !important;
+}
+
+html.light-mode .hb-glass-pill {
+  background: rgba(15, 23, 42, 0.05) !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+  box-shadow: none !important;
+}
+
+html.light-mode .bg-\[\#09090B\],
+html.light-mode .bg-\[\#09090B\]\/90,
+html.light-mode .bg-\[\#09090B\]\/70 {
+  background-color: rgba(244, 246, 250, 0.85) !important;
 }
 
 html.light-mode .bg-\[\#17171D\],
@@ -76,6 +158,7 @@ html.light-mode .text-amber-400 {
   color: #B45309 !important;
 }
 
+html.light-mode .text-emerald-300,
 html.light-mode .text-emerald-400 {
   color: #047857 !important;
 }
@@ -95,16 +178,18 @@ html.light-mode .border-white\/\[0\.07\],
 html.light-mode .border-white\/\[0\.06\],
 html.light-mode .border-white\/\[0\.1\],
 html.light-mode .border-white\/\[0\.14\] {
-  border-color: rgba(15, 23, 42, 0.11) !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
 }
 
-html.light-mode .divide-white\/\[0\.06\] > :not(:last-child) {
-  border-color: rgba(15, 23, 42, 0.08) !important;
+html.light-mode .divide-white\/\[0\.06\] > :not(:last-child),
+html.light-mode .divide-white\/\[0\.05\] > :not(:last-child) {
+  border-color: rgba(15, 23, 42, 0.07) !important;
 }
 
 html.light-mode .hover\:bg-white\/\[0\.04\]:hover,
 html.light-mode .hover\:bg-white\/\[0\.05\]:hover,
 html.light-mode .hover\:bg-white\/\[0\.06\]:hover,
+html.light-mode .hover\:bg-white\/\[0\.03\]:hover,
 html.light-mode .hover\:bg-white\/\[0\.02\]:hover {
   background-color: rgba(15, 23, 42, 0.045) !important;
 }

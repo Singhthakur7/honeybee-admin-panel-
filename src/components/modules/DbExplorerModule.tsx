@@ -25,6 +25,8 @@ const EXPLORER_NODES: Array<{ key: NodeName; label: string }> = [
   { key: 'referralEarnings', label: '/referralEarnings' },
   { key: 'ratings', label: '/ratings' },
   { key: 'violations', label: '/violations' },
+  { key: 'rechargeRequests', label: '/rechargeRequests' },
+  { key: 'hostDutyLogs', label: '/hostDutyLogs' },
 ];
 
 interface DbExplorerModuleProps {

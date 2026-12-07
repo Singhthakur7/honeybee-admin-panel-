@@ -48,6 +48,7 @@ export function UserDetailDrawer({
     adjustUserCoins,
     setUserBanState,
     deleteUser,
+    toggleAiPersonaFreeMode,
     personaGalleries,
     userRatings,
     addPersonaPhoto,
@@ -534,6 +535,31 @@ export function UserDetailDrawer({
                   <Bot className="h-3.5 w-3.5" />
                   AI Avatar: {user.aiAvatarMode.toUpperCase()}
                 </button>
+
+                {(user.isAiBot || isAiBot) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextFree = !user.isFreeAI;
+                      void toggleAiPersonaFreeMode(user.uid, nextFree).then(() =>
+                        toast(
+                          'success',
+                          nextFree
+                            ? 'Enabled Free AI (0 Coins) for this companion'
+                            : 'Disabled Free AI (Standard Coin Deduction restored)'
+                        )
+                      );
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                      user.isFreeAI
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-white/[0.06] text-zinc-300 hover:text-zinc-100'
+                    }`}
+                  >
+                    <Bot className="h-3.5 w-3.5" />
+                    {user.isFreeAI ? 'FREE • 0 Coins (Active)' : 'Free AI (0 Coins): OFF'}
+                  </button>
+                )}
               </div>
             </section>
 

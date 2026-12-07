@@ -36,12 +36,19 @@ export interface NormalizedUser {
   banReason: string;
   isVerified: boolean;
   isAiBot: boolean;
+  isFreeAI: boolean;
   role: string;
   tags: string[];
   isHost: boolean;
   isVerifiedHost: boolean;
   hostTier: string;
   hostLevel: HostLevel;
+  salaryLevel: number;
+  todayActiveMinutes: number;
+  attendanceScore: number;
+  followersCount: number;
+  viewsCount: number;
+  salaryBalanceInr: number;
   starRating: number;
   ratingCount: number;
   aiAvatarEnabled: boolean;
@@ -205,6 +212,7 @@ export interface AiPersona {
   photoUrl: string;
   isOnline: boolean;
   isActive: boolean;
+  isFreeAI: boolean;
   gallery: PersonaPhoto[];
   createdAt: number | null;
   raw: Record<string, unknown>;
@@ -227,6 +235,11 @@ export interface AppCategory {
 export interface MonetizationConfig {
   coinsPerInr: number;
   perMessageCoinCharge: number;
+  humanHostReplyCoins: number;
+  aiAvatarReplyCoins: number;
+  followRewardCoins: number;
+  agencyWhatsappNumber: string;
+  agencyWhatsappTemplate: string;
   voiceCallCoinsPerMin: number;
   videoCallCoinsPerMin: number;
   hostPayoutPercent: number;
@@ -239,13 +252,34 @@ export interface MonetizationConfig {
 
 export interface CoinPack {
   id: string;
+  title?: string;
   inrPrice: number;
   coins: number;
   bonusCoins: number;
   badge: string;
+  imageUrl?: string;
   isComboVip: boolean;
   offerEndsAt: number | null;
   isActive: boolean;
+}
+
+export interface RechargeRequest {
+  id: string;
+  uid: string;
+  userName: string;
+  userPhone: string;
+  packId: string;
+  packTitle: string;
+  coins: number;
+  bonusCoins: number;
+  amountInr: number;
+  utrOrNote: string;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote: string;
+  coinsCredited: boolean;
+  createdAt: number | null;
+  updatedAt: number | null;
+  raw: Record<string, unknown>;
 }
 
 export interface ChatGift {
@@ -289,6 +323,35 @@ export interface HostUpgradeTier {
   isActive: boolean;
 }
 
+export interface HostSalaryLevelRule {
+  level: number;
+  label: string;
+  dailySalaryInr: number;
+  minAttendancePercent: number;
+  minStarRating: number;
+  minViews: number;
+  minFollowers: number;
+}
+
+export interface HostDutyRulesConfig {
+  dailyActiveDutyTargetMinutes: number;
+  absentPenaltyPercent: number;
+  levels: HostSalaryLevelRule[];
+}
+
+export interface HostDutyLogEntry {
+  id: string;
+  uid: string;
+  dateKey: string;
+  activeMinutes: number;
+  targetMinutes: number;
+  salaryLevel: number;
+  amountDeltaInr: number;
+  type: 'duty_met' | 'absent_penalty' | 'penalty_waived' | 'manual_adjustment';
+  note: string;
+  timestamp: number;
+}
+
 export interface HostSettingsConfig {
   registrationFeeBaseInr: number;
   gstInr: number;
@@ -297,6 +360,7 @@ export interface HostSettingsConfig {
   aiHostEngagementEnabled: boolean;
   maxEngagementCoinsPerHost: number;
   upgradeTiers: HostUpgradeTier[];
+  dutyRules?: HostDutyRulesConfig;
 }
 
 export interface HostApplication {
@@ -462,4 +526,6 @@ export interface RawNodeMap {
   referralEarnings: unknown;
   ratings: unknown;
   violations: unknown;
+  rechargeRequests: unknown;
+  hostDutyLogs: unknown;
 }

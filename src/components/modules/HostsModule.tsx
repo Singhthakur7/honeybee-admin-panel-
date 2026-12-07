@@ -5,9 +5,11 @@ import {
   Bot,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Code2,
   Crown,
   ExternalLink,
+  History,
   Network,
   Plus,
   RotateCcw,
@@ -19,19 +21,27 @@ import {
   Trash2,
   Users,
   Wallet,
+  X,
   XCircle,
 } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
 import type {
   HostApplication,
+  HostDutyLogEntry,
   HostLevel,
+  HostSalaryLevelRule,
   HostUpgradeTier,
   HostWithdrawal,
   NormalizedUser,
   RawJsonTarget,
 } from '../../types/honybee';
-import { formatNumber, formatTimestamp } from '../../utils/adapters';
+import {
+  DEFAULT_HOST_DUTY_RULES,
+  DEFAULT_HOST_SALARY_LEVELS,
+  formatNumber,
+  formatTimestamp,
+} from '../../utils/adapters';
 import { toSafeErrorMessage } from '../../utils/apiError';
 import { UserAvatar } from '../ui/UserAvatar';
 
@@ -41,7 +51,7 @@ interface HostsModuleProps {
   onPreviewImage: (img: { url: string; caption?: string }) => void;
 }
 
-type HostsSubTab = 'applications' | 'directory' | 'hive' | 'payouts' | 'settings';
+type HostsSubTab = 'applications' | 'directory' | 'dutySalary' | 'hive' | 'payouts' | 'settings';
 
 const HOST_LEVELS: HostLevel[] = ['Bronze', 'Silver', 'Gold', 'Diamond'];
 
@@ -97,7 +107,11 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
     hostWithdrawals,
     referralEarnings,
     violations,
+    hostDutyLogs,
     saveHostSettings,
+    saveHostDutyRules,
+    setHostSalaryLevel,
+    adjustHostSalaryBalance,
     approveHostApplication,
     rejectHostApplication,
     updateUserProfile,
@@ -109,10 +123,11 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
   } = useFirebaseData();
   const { toast } = useToast();
 
-  const [subTab, setSubTab] = useState<HostsSubTab>('applications');
+  const [subTab, setSubTab] = useState<HostsSubTab>('dutySalary');
 
   // Sub-tab: Host Settings & Tiers
   const hs = appConfig.hostSettings;
+  const dutyCfg = hs.dutyRules || DEFAULT_HOST_DUTY_RULES;
   const [baseFee, setBaseFee] = useState(String(hs.registrationFeeBaseInr));
   const [gstFee, setGstFee] = useState(String(hs.gstInr));
   const [totalFee, setTotalFee] = useState(String(hs.totalRegistrationFeeInr));
@@ -123,6 +138,24 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
   );
   const [tiers, setTiers] = useState<HostUpgradeTier[]>(hs.upgradeTiers);
   const [savingSettings, setSavingSettings] = useState(false);
+
+  // Sub-tab: Host 5.5-Hour Duty Timer & 5-Level Salary/Penalty Rules
+  const [dutyTargetMinutes, setDutyTargetMinutes] = useState(
+    String(dutyCfg.dailyActiveDutyTargetMinutes ?? 330)
+  );
+  const [absentPenaltyPercent, setAbsentPenaltyPercent] = useState(
+    String(dutyCfg.absentPenaltyPercent ?? 50)
+  );
+  const [salaryLevels, setSalaryLevels] = useState<HostSalaryLevelRule[]>(
+    dutyCfg.levels?.length ? dutyCfg.levels : DEFAULT_HOST_SALARY_LEVELS
+  );
+  const [savingDutyRules, setSavingDutyRules] = useState(false);
+  const [selectedDutyHostUid, setSelectedDutyHostUid] = useState<string | null>(null);
+  const [manualDeltaInr, setManualDeltaInr] = useState('');
+  const [manualOverrideType, setManualOverrideType] =
+    useState<HostDutyLogEntry['type']>('penalty_waived');
+  const [manualOverrideNote, setManualOverrideNote] = useState('');
+  const [busyDutyOverride, setBusyDutyOverride] = useState(false);
 
   // Sub-tab: Applications
   const [appFilter, setAppFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
@@ -161,6 +194,13 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
     setAiHostEngagement(hs.aiHostEngagementEnabled);
     setMaxEngagementCoins(String(hs.maxEngagementCoinsPerHost ?? 200));
     setTiers(hs.upgradeTiers);
+    if (hs.dutyRules) {
+      setDutyTargetMinutes(String(hs.dutyRules.dailyActiveDutyTargetMinutes ?? 330));
+      setAbsentPenaltyPercent(String(hs.dutyRules.absentPenaltyPercent ?? 50));
+      setSalaryLevels(
+        hs.dutyRules.levels?.length ? hs.dutyRules.levels : DEFAULT_HOST_SALARY_LEVELS
+      );
+    }
   }, [hs]);
 
   const hosts = useMemo(() => users.filter((u) => u.isHost || u.isVerifiedHost), [users]);
@@ -318,6 +358,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
         aiHostEngagementEnabled: aiHostEngagement,
         maxEngagementCoinsPerHost: maxEng,
         upgradeTiers: normalizedTiers,
+        dutyRules: hs.dutyRules || DEFAULT_HOST_DUTY_RULES,
       });
       toast('success', 'Host settings & tiers saved', 'Updated /appConfig/hostSettings & /tiers.');
     } catch (err) {
@@ -325,6 +366,82 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
     } finally {
       setSavingSettings(false);
     }
+  };
+
+  const formatMinutesAsHours = (mins: number): string => {
+    const safe = Math.max(0, Math.round(mins));
+    const h = Math.floor(safe / 60);
+    const m = safe % 60;
+    return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m`;
+  };
+
+  const getDailySalaryForLevel = (lvl: number): number => {
+    const found = salaryLevels.find((item) => item.level === lvl);
+    return found ? found.dailySalaryInr : 50;
+  };
+
+  const handleSaveDutyRules = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingDutyRules(true);
+    try {
+      await saveHostDutyRules({
+        dailyActiveDutyTargetMinutes: Math.max(30, Math.round(Number(dutyTargetMinutes) || 330)),
+        absentPenaltyPercent: Math.max(0, Math.min(100, Number(absentPenaltyPercent) || 50)),
+        levels: salaryLevels,
+      });
+      toast(
+        'success',
+        'Host Duty Timer & 5-Level Salary Rules saved',
+        'Synced live to /appConfig/hostDutyRules & /appConfig/hostSettings/dutyRules.'
+      );
+    } catch (err) {
+      toast('error', 'Failed to save duty rules', toSafeErrorMessage(err));
+    } finally {
+      setSavingDutyRules(false);
+    }
+  };
+
+  const handleQuickDutyBalanceAction = async (
+    host: NormalizedUser,
+    deltaInr: number,
+    type: HostDutyLogEntry['type'],
+    note: string
+  ) => {
+    setBusyDutyOverride(true);
+    try {
+      await adjustHostSalaryBalance({
+        uid: host.uid,
+        deltaInr,
+        type,
+        note,
+      });
+      toast(
+        'success',
+        `${deltaInr >= 0 ? `+₹${deltaInr}` : `-₹${Math.abs(deltaInr)}`} applied to ${host.name}`,
+        note
+      );
+    } catch (err) {
+      toast('error', 'Salary override failed', toSafeErrorMessage(err));
+    } finally {
+      setBusyDutyOverride(false);
+    }
+  };
+
+  const handleManualDutyAdjustmentSubmit = async (e: React.FormEvent, host: NormalizedUser) => {
+    e.preventDefault();
+    const delta = Number(manualDeltaInr);
+    if (!Number.isFinite(delta) || delta === 0) {
+      toast('error', 'Enter a non-zero ₹ amount (positive to credit/waive, negative to deduct)');
+      return;
+    }
+    await handleQuickDutyBalanceAction(
+      host,
+      delta,
+      manualOverrideType,
+      manualOverrideNote.trim() || 'Manual Admin Salary Adjustment'
+    );
+    setManualDeltaInr('');
+    setManualOverrideNote('');
   };
 
   const handleApproveApp = async (app: HostApplication) => {
@@ -444,9 +561,15 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
         </button>
       </div>
 
-      {/* 5 Sub-Tab Bar */}
-      <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.08] bg-[#121216] p-1.5">
+      {/* 6 Sub-Tab Bar */}
+      <div className="hb-glass-card flex flex-wrap items-center gap-1.5 rounded-2xl p-1.5">
         {[
+          {
+            key: 'dutySalary' as const,
+            label: 'Duty Timer & 5-Level Salary',
+            icon: Clock,
+            badge: hosts.length,
+          },
           {
             key: 'applications' as const,
             label: 'Applications & Tiers',
@@ -488,7 +611,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
               className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                 active
                   ? 'bg-amber-500 text-zinc-950'
-                  : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
+                  : 'text-zinc-300 hover:bg-white/[0.06] hover:text-zinc-100'
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -496,7 +619,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
               {typeof tab.badge === 'number' && (
                 <span
                   className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
-                    active ? 'bg-black/20 text-zinc-950' : 'bg-white/[0.06] text-zinc-300'
+                    active ? 'bg-black/20 text-zinc-950' : 'bg-white/[0.08] text-zinc-200'
                   }`}
                 >
                   {tab.badge}
@@ -506,6 +629,454 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
           );
         })}
       </div>
+
+      {/* SUB-TAB: HOST 5.5-HOUR DUTY TIMER, 5-LEVEL SALARY & 50% PENALTY MANAGER */}
+      {subTab === 'dutySalary' && (
+        <div className="space-y-6">
+          {/* Global Host Salary & Duty Rules Configuration */}
+          <form onSubmit={handleSaveDutyRules} className="hb-glass-card rounded-2xl p-6 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+                  <Clock className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-semibold text-zinc-100">
+                    Global Host 5.5-Hour Duty Timer, 5-Level Daily Salary &amp; 50% Absent Penalty Engine
+                  </h3>
+                  <p className="text-xs text-zinc-400">
+                    Synced live to <span className="font-mono text-zinc-300">/appConfig/hostDutyRules</span> &amp;{' '}
+                    <span className="font-mono text-zinc-300">/appConfig/hostSettings/dutyRules</span>.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDutyTargetMinutes(String(DEFAULT_HOST_DUTY_RULES.dailyActiveDutyTargetMinutes));
+                  setAbsentPenaltyPercent(String(DEFAULT_HOST_DUTY_RULES.absentPenaltyPercent));
+                  setSalaryLevels(DEFAULT_HOST_SALARY_LEVELS);
+                  toast('info', 'Reset to default 330m (5.5h) duty target, 50% penalty, and L1–L5 salaries');
+                }}
+                className="hb-glass-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-amber-300"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset 5-Level Defaults
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="rounded-xl bg-white/[0.03] p-4 space-y-1.5">
+                <label className="block text-xs font-medium text-zinc-200">
+                  Daily Active Duty Target (Minutes)
+                </label>
+                <input
+                  type="number"
+                  min={30}
+                  max={1440}
+                  required
+                  value={dutyTargetMinutes}
+                  onChange={(e) => setDutyTargetMinutes(e.target.value)}
+                  className="hb-glass-input w-full rounded-xl px-3.5 py-2.5 font-mono text-sm text-amber-300 tabular-nums"
+                />
+                <p className="text-[11px] text-zinc-400">
+                  Default: <span className="font-mono text-zinc-300">330 mins</span> (
+                  {formatMinutesAsHours(Number(dutyTargetMinutes) || 330)} daily active duty target)
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-white/[0.03] p-4 space-y-1.5">
+                <label className="block text-xs font-medium text-zinc-200">
+                  Absent / Incomplete Duty Penalty (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  required
+                  value={absentPenaltyPercent}
+                  onChange={(e) => setAbsentPenaltyPercent(e.target.value)}
+                  className="hb-glass-input w-full rounded-xl px-3.5 py-2.5 font-mono text-sm text-rose-300 tabular-nums"
+                />
+                <p className="text-[11px] text-zinc-400">
+                  Default: <span className="font-mono text-zinc-300">50%</span> deduction of daily
+                  salary (e.g., <span className="font-mono text-rose-300">-₹25</span> on L1 ₹50/day;
+                  can go negative).
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-white/[0.03] p-4 flex flex-col justify-between">
+                <div>
+                  <p className="text-xs font-medium text-zinc-200">Live Penalty Rule Preview</p>
+                  <p className="mt-1 text-xs text-zinc-400">
+                    If a Level 1 Host (₹{salaryLevels[0]?.dailySalaryInr ?? 50}/day) misses{' '}
+                    {formatMinutesAsHours(Number(dutyTargetMinutes) || 330)},{' '}
+                    <span className="font-mono font-semibold text-rose-300">
+                      -₹
+                      {(
+                        ((salaryLevels[0]?.dailySalaryInr ?? 50) *
+                          (Number(absentPenaltyPercent) || 50)) /
+                        100
+                      ).toFixed(0)}
+                    </span>{' '}
+                    is deducted (allowing negative balance like <span className="font-mono">-₹25</span>).
+                  </p>
+                </div>
+                <span className="mt-2 inline-block self-start rounded-lg bg-rose-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-rose-300">
+                  Negative Balance Enabled (-₹25)
+                </span>
+              </div>
+            </div>
+
+            {/* 5-Level Daily Salary Configuration Matrix */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-zinc-200">
+                  5-Level Daily Salary &amp; Unlock Criteria (L1: ₹50/day → L5: ₹200/day)
+                </p>
+                <span className="font-mono text-[11px] text-zinc-400">
+                  Attendance % + Star Rating + Views + Followers
+                </span>
+              </div>
+
+              <div className="overflow-x-auto rounded-2xl bg-white/[0.02]">
+                <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-white/[0.06] text-zinc-400">
+                      <th className="px-4 py-3">Level</th>
+                      <th className="px-3 py-3">Level Label</th>
+                      <th className="px-3 py-3">Daily Salary (₹/day)</th>
+                      <th className="px-3 py-3">50% Absent Penalty</th>
+                      <th className="px-3 py-3">Min Attendance %</th>
+                      <th className="px-3 py-3">Min Star Rating</th>
+                      <th className="px-3 py-3">Min Views</th>
+                      <th className="px-4 py-3">Min Followers</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.05]">
+                    {salaryLevels.map((lvl, idx) => {
+                      const penaltyInr =
+                        Math.round(
+                          lvl.dailySalaryInr * ((Number(absentPenaltyPercent) || 50) / 100) * 100
+                        ) / 100;
+                      return (
+                        <tr key={lvl.level} className="hover:bg-white/[0.02]">
+                          <td className="px-4 py-3 font-mono font-bold text-amber-300">
+                            L{lvl.level}
+                          </td>
+                          <td className="px-3 py-3">
+                            <input
+                              type="text"
+                              value={lvl.label}
+                              onChange={(e) => {
+                                const next = [...salaryLevels];
+                                next[idx] = { ...lvl, label: e.target.value };
+                                setSalaryLevels(next);
+                              }}
+                              className="hb-glass-input w-full rounded-lg px-2.5 py-1.5 text-xs text-zinc-100"
+                            />
+                          </td>
+                          <td className="px-3 py-3">
+                            <input
+                              type="number"
+                              min={0}
+                              value={lvl.dailySalaryInr}
+                              onChange={(e) => {
+                                const next = [...salaryLevels];
+                                next[idx] = {
+                                  ...lvl,
+                                  dailySalaryInr: Math.max(0, Number(e.target.value) || 0),
+                                };
+                                setSalaryLevels(next);
+                              }}
+                              className="hb-glass-input w-24 rounded-lg px-2.5 py-1.5 font-mono text-xs font-bold text-emerald-300 tabular-nums"
+                            />
+                          </td>
+                          <td className="px-3 py-3 font-mono text-xs font-semibold text-rose-300 tabular-nums">
+                            -₹{penaltyInr}
+                          </td>
+                          <td className="px-3 py-3">
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={lvl.minAttendancePercent}
+                              onChange={(e) => {
+                                const next = [...salaryLevels];
+                                next[idx] = {
+                                  ...lvl,
+                                  minAttendancePercent: Math.max(
+                                    0,
+                                    Math.min(100, Number(e.target.value) || 0)
+                                  ),
+                                };
+                                setSalaryLevels(next);
+                              }}
+                              className="hb-glass-input w-20 rounded-lg px-2.5 py-1.5 font-mono text-xs text-zinc-100 tabular-nums"
+                            />
+                          </td>
+                          <td className="px-3 py-3">
+                            <input
+                              type="number"
+                              min={0}
+                              max={5}
+                              step="0.1"
+                              value={lvl.minStarRating}
+                              onChange={(e) => {
+                                const next = [...salaryLevels];
+                                next[idx] = {
+                                  ...lvl,
+                                  minStarRating: Math.max(
+                                    0,
+                                    Math.min(5, Number(e.target.value) || 0)
+                                  ),
+                                };
+                                setSalaryLevels(next);
+                              }}
+                              className="hb-glass-input w-20 rounded-lg px-2.5 py-1.5 font-mono text-xs text-amber-300 tabular-nums"
+                            />
+                          </td>
+                          <td className="px-3 py-3">
+                            <input
+                              type="number"
+                              min={0}
+                              value={lvl.minViews}
+                              onChange={(e) => {
+                                const next = [...salaryLevels];
+                                next[idx] = {
+                                  ...lvl,
+                                  minViews: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                                };
+                                setSalaryLevels(next);
+                              }}
+                              className="hb-glass-input w-24 rounded-lg px-2.5 py-1.5 font-mono text-xs text-zinc-100 tabular-nums"
+                            />
+                          </td>
+                          <td className="px-4 py-3">
+                            <input
+                              type="number"
+                              min={0}
+                              value={lvl.minFollowers}
+                              onChange={(e) => {
+                                const next = [...salaryLevels];
+                                next[idx] = {
+                                  ...lvl,
+                                  minFollowers: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                                };
+                                setSalaryLevels(next);
+                              }}
+                              className="hb-glass-input w-24 rounded-lg px-2.5 py-1.5 font-mono text-xs text-zinc-100 tabular-nums"
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={savingDutyRules}
+                className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-amber-400 transition-colors disabled:opacity-50"
+              >
+                <Save className="h-4 w-4" />
+                {savingDutyRules
+                  ? 'Saving Duty & Salary Engine...'
+                  : 'Save 5.5h Duty Timer & 5-Level Salary Rules'}
+              </button>
+            </div>
+          </form>
+
+          {/* Live Host Duty & Salary Ledger Table */}
+          <section className="hb-glass-card overflow-hidden rounded-2xl">
+            <div className="flex flex-col gap-3 border-b border-white/[0.06] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="font-display text-base font-semibold text-zinc-100">
+                  Live Host Duty Timer &amp; Salary Ledger ({filteredHosts.length} Active Hosts)
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  Real-time active duty timer progress against{' '}
+                  <span className="font-mono text-zinc-200">
+                    {formatMinutesAsHours(Number(dutyTargetMinutes) || 330)}
+                  </span>
+                  , salary level L1–L5, and salary balances (negative balances highlighted in red).
+                </p>
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                <input
+                  type="text"
+                  value={hostSearch}
+                  onChange={(e) => setHostSearch(e.target.value)}
+                  placeholder="Search host name or UID..."
+                  className="hb-glass-input w-full rounded-xl py-2 pl-9 pr-3 text-xs text-zinc-100"
+                />
+              </div>
+            </div>
+
+            {filteredHosts.length === 0 ? (
+              <div className="px-6 py-14 text-center text-sm text-zinc-400">
+                No active hosts found. Approve a host application or enable{' '}
+                <span className="font-mono">isHost: true</span> on a user profile.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[980px] border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-white/[0.06] text-xs font-medium text-zinc-400">
+                      <th className="px-5 py-3.5">Host Name &amp; ID</th>
+                      <th className="px-4 py-3.5">Current Level (L1–L5)</th>
+                      <th className="px-4 py-3.5">Today&apos;s Active Duty Time</th>
+                      <th className="px-4 py-3.5">Attendance &amp; Rating</th>
+                      <th className="px-4 py-3.5">Followers / Views</th>
+                      <th className="px-4 py-3.5">Current Salary Balance</th>
+                      <th className="px-5 py-3.5 text-right">History &amp; Override</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.05]">
+                    {filteredHosts.map((host) => {
+                      const targetMins = Math.max(30, Number(dutyTargetMinutes) || 330);
+                      const activeMins = host.todayActiveMinutes || 0;
+                      const pct = Math.min(100, Math.round((activeMins / targetMins) * 100));
+                      const dailyRateInr = getDailySalaryForLevel(host.salaryLevel || 1);
+                      const isNegative = host.salaryBalanceInr < 0;
+                      const hostLogs = hostDutyLogs[host.uid] ?? [];
+
+                      return (
+                        <tr key={host.uid} className="hover:bg-white/[0.03] transition-colors">
+                          <td className="px-5 py-3.5">
+                            <div className="flex items-center gap-3">
+                              <UserAvatar src={host.avatar} name={host.name} size="md" />
+                              <div>
+                                <button
+                                  type="button"
+                                  onClick={() => onInspectUser(host.uid)}
+                                  className="font-semibold text-zinc-100 hover:text-amber-300"
+                                >
+                                  {host.name}
+                                </button>
+                                <p className="font-mono text-[11px] text-zinc-400">
+                                  UID: {host.uid.slice(0, 12)} · {host.isOnline ? '● Online' : '○ Offline'}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={host.salaryLevel || 1}
+                                onChange={(e) => {
+                                  const nextLvl = Number(e.target.value) || 1;
+                                  void setHostSalaryLevel(host.uid, nextLvl)
+                                    .then(() =>
+                                      toast(
+                                        'success',
+                                        `Updated ${host.name} to Level L${nextLvl} (₹${getDailySalaryForLevel(nextLvl)}/day)`
+                                      )
+                                    )
+                                    .catch((err) =>
+                                      toast('error', 'Level update failed', toSafeErrorMessage(err))
+                                    );
+                                }}
+                                className="hb-glass-input rounded-xl px-2.5 py-1.5 font-mono text-xs font-bold text-amber-300"
+                              >
+                                {[1, 2, 3, 4, 5].map((lvl) => (
+                                  <option key={lvl} value={lvl} className="bg-zinc-900 text-zinc-100">
+                                    L{lvl} · ₹{getDailySalaryForLevel(lvl)}/day
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            <div className="w-48 space-y-1.5">
+                              <div className="flex items-center justify-between font-mono text-xs tabular-nums">
+                                <span
+                                  className={
+                                    activeMins >= targetMins
+                                      ? 'font-bold text-emerald-300'
+                                      : 'text-zinc-200'
+                                  }
+                                >
+                                  {formatMinutesAsHours(activeMins)} /{' '}
+                                  {formatMinutesAsHours(targetMins)}
+                                </span>
+                                <span className="text-[11px] text-zinc-400">{pct}%</span>
+                              </div>
+                              <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                                <div
+                                  className={`h-full rounded-full transition-all ${
+                                    activeMins >= targetMins
+                                      ? 'bg-emerald-400'
+                                      : pct >= 50
+                                        ? 'bg-amber-400'
+                                        : 'bg-rose-400'
+                                  }`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3.5 font-mono text-xs tabular-nums">
+                            <span className="rounded-lg bg-white/[0.06] px-2 py-0.5 text-zinc-200">
+                              {Math.round(host.attendanceScore)}% Attendance
+                            </span>
+                            <p className="mt-1 inline-flex items-center gap-1 text-amber-300 ml-2">
+                              <Star className="h-3 w-3 fill-amber-400" />
+                              {host.starRating.toFixed(1)} ({host.ratingCount})
+                            </p>
+                          </td>
+
+                          <td className="px-4 py-3.5 font-mono text-xs text-zinc-300 tabular-nums">
+                            {formatNumber(host.followersCount)} followers ·{' '}
+                            {formatNumber(host.viewsCount)} views
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-mono text-xs font-bold tabular-nums ${
+                                isNegative
+                                  ? 'bg-rose-500/20 text-rose-300 shadow-[0_0_16px_rgba(244,63,94,0.25)]'
+                                  : host.salaryBalanceInr > 0
+                                    ? 'bg-emerald-500/15 text-emerald-300'
+                                    : 'bg-white/[0.06] text-zinc-300'
+                              }`}
+                            >
+                              {isNegative
+                                ? `-₹${formatNumber(Math.abs(host.salaryBalanceInr))}`
+                                : `₹${formatNumber(host.salaryBalanceInr)}`}
+                            </span>
+                            <p className="mt-0.5 font-mono text-[10px] text-zinc-400">
+                              Rate: ₹{dailyRateInr}/day
+                            </p>
+                          </td>
+
+                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDutyHostUid(host.uid)}
+                              className="hb-glass-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20"
+                            >
+                              <History className="h-3.5 w-3.5" />
+                              Logs &amp; Override ({hostLogs.length})
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       {/* SUB-TAB: HOST SETTINGS & TIERS (/appConfig/hostSettings) */}
       {subTab === 'settings' && (
@@ -1855,6 +2426,274 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
           </div>
         </div>
       )}
+
+      {/* Attendance & Penalty History + Admin Override Modal */}
+      {selectedDutyHostUid && (() => {
+        const dutyHost = userMap.get(selectedDutyHostUid);
+        if (!dutyHost) return null;
+        const logs = hostDutyLogs[dutyHost.uid] ?? [];
+        const dailySalary = getDailySalaryForLevel(dutyHost.salaryLevel || 1);
+        const halfPenalty =
+          Math.round(dailySalary * ((Number(absentPenaltyPercent) || 50) / 100) * 100) / 100;
+        const isNeg = dutyHost.salaryBalanceInr < 0;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
+            <div className="hb-glass-card max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-6 space-y-5">
+              <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-4">
+                <div className="flex items-center gap-3">
+                  <UserAvatar src={dutyHost.avatar} name={dutyHost.name} size="md" />
+                  <div>
+                    <h3 className="font-display text-base font-bold text-zinc-100">
+                      {dutyHost.name} — Duty Timer, Salary &amp; Penalty Ledger
+                    </h3>
+                    <p className="font-mono text-xs text-zinc-400">
+                      UID: {dutyHost.uid} · Level L{dutyHost.salaryLevel || 1} (₹{dailySalary}/day)
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDutyHostUid(null)}
+                  className="rounded-xl bg-white/[0.06] p-1.5 text-zinc-400 hover:text-zinc-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Quick Stats & 1-Click Admin Override Buttons */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-white/[0.04] p-3.5">
+                  <p className="text-[11px] text-zinc-400">Current Salary Balance</p>
+                  <p
+                    className={`mt-1 font-mono text-lg font-bold tabular-nums ${
+                      isNeg ? 'text-rose-300' : 'text-emerald-300'
+                    }`}
+                  >
+                    {isNeg
+                      ? `-₹${formatNumber(Math.abs(dutyHost.salaryBalanceInr))}`
+                      : `₹${formatNumber(dutyHost.salaryBalanceInr)}`}
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-white/[0.04] p-3.5">
+                  <p className="text-[11px] text-zinc-400">Today&apos;s Active Duty</p>
+                  <p className="mt-1 font-mono text-lg font-bold text-amber-300 tabular-nums">
+                    {formatMinutesAsHours(dutyHost.todayActiveMinutes || 0)} /{' '}
+                    {formatMinutesAsHours(Number(dutyTargetMinutes) || 330)}
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-white/[0.04] p-3.5">
+                  <p className="text-[11px] text-zinc-400">Manual Level Override</p>
+                  <select
+                    value={dutyHost.salaryLevel || 1}
+                    onChange={(e) => {
+                      const nextLvl = Number(e.target.value) || 1;
+                      void setHostSalaryLevel(dutyHost.uid, nextLvl).then(() =>
+                        toast('success', `Set ${dutyHost.name} to Level L${nextLvl}`)
+                      );
+                    }}
+                    className="hb-glass-input mt-1 w-full rounded-lg px-2.5 py-1.5 font-mono text-xs font-bold text-amber-300"
+                  >
+                    {[1, 2, 3, 4, 5].map((lvl) => (
+                      <option key={lvl} value={lvl} className="bg-zinc-900 text-zinc-100">
+                        Level {lvl} (₹{getDailySalaryForLevel(lvl)}/day)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* 1-Click Quick Actions: Waive 50% Penalty / Credit Daily Salary / Apply 50% Penalty */}
+              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white/[0.03] p-3.5">
+                <button
+                  type="button"
+                  disabled={busyDutyOverride}
+                  onClick={() =>
+                    void handleQuickDutyBalanceAction(
+                      dutyHost,
+                      halfPenalty,
+                      'penalty_waived',
+                      `Waived 50% absent penalty (+₹${halfPenalty}) for Level ${dutyHost.salaryLevel || 1}`
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-50"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Waive 50% Penalty (+₹{halfPenalty})
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busyDutyOverride}
+                  onClick={() =>
+                    void handleQuickDutyBalanceAction(
+                      dutyHost,
+                      dailySalary,
+                      'duty_met',
+                      `5.5h Duty Target Met (+₹${dailySalary}) for Level ${dutyHost.salaryLevel || 1}`
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/30 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Credit Daily Salary (+₹{dailySalary})
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busyDutyOverride}
+                  onClick={() =>
+                    void handleQuickDutyBalanceAction(
+                      dutyHost,
+                      -halfPenalty,
+                      'absent_penalty',
+                      `Absent / Incomplete 5.5h Duty 50% Penalty (-₹${halfPenalty})`
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/20 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/30 disabled:opacity-50"
+                >
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Apply 50% Absent Penalty (-₹{halfPenalty})
+                </button>
+              </div>
+
+              {/* Custom Manual Salary Adjustment Form */}
+              <form
+                onSubmit={(e) => void handleManualDutyAdjustmentSubmit(e, dutyHost)}
+                className="rounded-xl bg-white/[0.03] p-4 space-y-3"
+              >
+                <p className="text-xs font-semibold text-zinc-200">
+                  Custom Manual Salary / Penalty Override
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-zinc-400">
+                      Amount Delta ₹ (use - for deduction)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      required
+                      value={manualDeltaInr}
+                      onChange={(e) => setManualDeltaInr(e.target.value)}
+                      placeholder="e.g. 25 or -25"
+                      className="hb-glass-input w-full rounded-lg px-3 py-2 font-mono text-xs text-zinc-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-zinc-400">Entry Type</label>
+                    <select
+                      value={manualOverrideType}
+                      onChange={(e) =>
+                        setManualOverrideType(e.target.value as HostDutyLogEntry['type'])
+                      }
+                      className="hb-glass-input w-full rounded-lg px-3 py-2 text-xs text-zinc-100"
+                    >
+                      <option value="penalty_waived" className="bg-zinc-900">
+                        Penalty Waived / Reversed
+                      </option>
+                      <option value="manual_adjustment" className="bg-zinc-900">
+                        Manual Salary Adjustment
+                      </option>
+                      <option value="duty_met" className="bg-zinc-900">
+                        Daily Duty Met Credit
+                      </option>
+                      <option value="absent_penalty" className="bg-zinc-900">
+                        Absent / Incomplete Penalty
+                      </option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-zinc-400">Admin Note</label>
+                    <input
+                      type="text"
+                      value={manualOverrideNote}
+                      onChange={(e) => setManualOverrideNote(e.target.value)}
+                      placeholder="Reason for adjustment..."
+                      className="hb-glass-input w-full rounded-lg px-3 py-2 text-xs text-zinc-100"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={busyDutyOverride}
+                    className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
+                  >
+                    Apply Manual Adjustment
+                  </button>
+                </div>
+              </form>
+
+              {/* Day-by-Day Attendance & Penalty History */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-display text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                    Attendance &amp; Penalty History (/hostDutyLogs/{dutyHost.uid})
+                  </h4>
+                  <span className="font-mono text-xs text-zinc-400">{logs.length} entries</span>
+                </div>
+
+                {logs.length === 0 ? (
+                  <div className="rounded-xl bg-white/[0.02] p-6 text-center text-xs text-zinc-400">
+                    No duty or penalty entries recorded in{' '}
+                    <span className="font-mono">/hostDutyLogs/{dutyHost.uid}</span> yet.
+                  </div>
+                ) : (
+                  <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+                    {logs.map((entry) => {
+                      const isPositive = entry.amountDeltaInr >= 0;
+                      return (
+                        <div
+                          key={entry.id}
+                          className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.03] px-4 py-2.5 text-xs"
+                        >
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-semibold text-zinc-200">
+                                {entry.dateKey}
+                              </span>
+                              <span
+                                className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                                  entry.type === 'absent_penalty'
+                                    ? 'bg-rose-500/20 text-rose-300'
+                                    : entry.type === 'penalty_waived'
+                                      ? 'bg-cyan-500/20 text-cyan-300'
+                                      : 'bg-emerald-500/20 text-emerald-300'
+                                }`}
+                              >
+                                {entry.type.replace('_', ' ')}
+                              </span>
+                              <span className="font-mono text-[11px] text-zinc-400">
+                                L{entry.salaryLevel} · {formatMinutesAsHours(entry.activeMinutes)}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-zinc-400">{entry.note}</p>
+                          </div>
+
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-xs font-bold tabular-nums ${
+                              isPositive
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : 'bg-rose-500/20 text-rose-300'
+                            }`}
+                          >
+                            {isPositive
+                              ? `+₹${formatNumber(entry.amountDeltaInr)}`
+                              : `-₹${formatNumber(Math.abs(entry.amountDeltaInr))}`}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

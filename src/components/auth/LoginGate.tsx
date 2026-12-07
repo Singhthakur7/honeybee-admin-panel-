@@ -41,8 +41,8 @@ export function LoginGate() {
       />
 
       <div className="relative w-full max-w-md rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-8 shadow-2xl backdrop-blur-xl">
-        <div className="flex items-center gap-3">
-          <BrandMark className="h-10 w-10 shrink-0" />
+        <div className="flex items-center gap-3.5">
+          <BrandMark className="h-12 w-12 shrink-0" />
           <div>
             <h1 className="font-display text-xl font-bold tracking-tight text-zinc-100">
               {runtimeConfig.brandName} Admin

@@ -12,6 +12,8 @@ import type {
   ChatGift,
   CoinPack,
   HostApplication,
+  HostDutyLogEntry,
+  HostDutyRulesConfig,
   HostEarningEntry,
   HostSettingsConfig,
   HostWithdrawal,
@@ -25,6 +27,7 @@ import type {
   PersonaPhoto,
   PromoBanner,
   RawNodeMap,
+  RechargeRequest,
   ReceptionistConfig,
   ReferralEarningEntry,
   StoreItem,
@@ -35,6 +38,7 @@ import {
   collectMediaItems,
   DEFAULT_APP_CONFIG,
   DEFAULT_CATEGORIES,
+  DEFAULT_STARTER_COIN_PACKS,
   DEFAULT_STARTER_GIFTS,
   isRecord,
   normalizeAdminNotifications,
@@ -43,10 +47,12 @@ import {
   normalizeAppConfig,
   normalizeChatsAndUserChats,
   normalizeHostApplications,
+  normalizeHostDutyLogs,
   normalizeHostEarnings,
   normalizeHostWithdrawals,
   normalizeLikes,
   normalizePersonaGalleries,
+  normalizeRechargeRequests,
   normalizeReferralEarnings,
   normalizeTransactions,
   normalizeUser,
@@ -84,6 +90,7 @@ export interface SaveAiPersonaInput {
   photoUrl: string;
   isOnline: boolean;
   isActive: boolean;
+  isFreeAI?: boolean;
 }
 
 interface FirebaseDataContextValue {
@@ -110,6 +117,8 @@ interface FirebaseDataContextValue {
   referralEarnings: ReferralEarningEntry[];
   userRatings: Record<string, UserRatingReview[]>;
   violations: ViolationRecord[];
+  rechargeRequests: RechargeRequest[];
+  hostDutyLogs: Record<string, HostDutyLogEntry[]>;
   updateUserProfile: (uid: string, patch: Record<string, unknown>) => Promise<void>;
   adjustUserCoins: (params: {
     user: NormalizedUser;
@@ -128,6 +137,7 @@ interface FirebaseDataContextValue {
   saveReceptionistConfig: (receptionist: ReceptionistConfig) => Promise<void>;
   saveAnshikaConfig: (anshika: AnshikaVoiceConfig) => Promise<void>;
   saveAiPersona: (persona: SaveAiPersonaInput) => Promise<void>;
+  toggleAiPersonaFreeMode: (botId: string, isFreeAI: boolean) => Promise<void>;
   deleteAiPersona: (botId: string) => Promise<void>;
   saveAppTheme: (theme: AppThemeConfig) => Promise<void>;
   saveBanners: (banners: PromoBanner[]) => Promise<void>;
@@ -135,8 +145,11 @@ interface FirebaseDataContextValue {
   saveCategory: (category: AppCategory) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
   saveMonetization: (config: MonetizationConfig) => Promise<void>;
+  seedDefaultCoinPacks: () => Promise<void>;
   saveCoinPack: (pack: CoinPack) => Promise<void>;
   deleteCoinPack: (id: string) => Promise<void>;
+  approveRechargeRequest: (req: RechargeRequest) => Promise<void>;
+  rejectRechargeRequest: (req: RechargeRequest, reason: string) => Promise<void>;
   seedStarterGifts: () => Promise<void>;
   saveChatGift: (gift: ChatGift) => Promise<void>;
   deleteChatGift: (id: string) => Promise<void>;
@@ -145,6 +158,14 @@ interface FirebaseDataContextValue {
   addPersonaPhoto: (botId: string, url: string, caption?: string) => Promise<void>;
   deletePersonaPhoto: (botId: string, photoId: string) => Promise<void>;
   saveHostSettings: (settings: HostSettingsConfig) => Promise<void>;
+  saveHostDutyRules: (rules: HostDutyRulesConfig) => Promise<void>;
+  setHostSalaryLevel: (uid: string, level: number) => Promise<void>;
+  adjustHostSalaryBalance: (params: {
+    uid: string;
+    deltaInr: number;
+    type: HostDutyLogEntry['type'];
+    note: string;
+  }) => Promise<void>;
   approveHostApplication: (app: HostApplication) => Promise<{ bonusCreditedTo: string | null }>;
   rejectHostApplication: (appId: string, adminNote: string) => Promise<void>;
   updateHostWithdrawalStatus: (
@@ -199,10 +220,13 @@ export function FirebaseDataProvider({
   const [rawReferralEarnings, setRawReferralEarnings] = useState<unknown>(null);
   const [rawRatings, setRawRatings] = useState<unknown>(null);
   const [rawViolations, setRawViolations] = useState<unknown>(null);
+  const [rawRechargeRequests, setRawRechargeRequests] = useState<unknown>(null);
+  const [rawHostDutyLogs, setRawHostDutyLogs] = useState<unknown>(null);
 
   const initializedConfigRef = useRef(false);
   const seededCategoriesRef = useRef(false);
   const seededGiftsRef = useRef(false);
+  const seededCoinPacksRef = useRef(false);
 
   useEffect(() => {
     if (!enabled) {
@@ -385,6 +409,19 @@ export function FirebaseDataProvider({
             });
             void set(ref(db, 'appConfig/gifts'), giftMap).catch(() => {});
           }
+
+          const hasCoinPacks = isRecord(cfgObj.coinPacks) && Object.keys(cfgObj.coinPacks).length > 0;
+          if (!hasCoinPacks && !seededCoinPacksRef.current) {
+            seededCoinPacksRef.current = true;
+            const packMap: Record<string, CoinPack> = {};
+            DEFAULT_STARTER_COIN_PACKS.forEach((p) => {
+              packMap[p.id] = p;
+            });
+            void Promise.all([
+              set(ref(db, 'appConfig/coinPacks'), packMap),
+              set(ref(db, 'coinPacks'), packMap),
+            ]).catch(() => {});
+          }
         },
         recordNodeError('appConfig', true)
       )
@@ -479,6 +516,28 @@ export function FirebaseDataProvider({
       )
     );
 
+    unsubs.push(
+      onValue(
+        ref(db, 'rechargeRequests'),
+        (snap) => {
+          clearNodeError('rechargeRequests');
+          setRawRechargeRequests(snap.val());
+        },
+        recordNodeError('rechargeRequests', false)
+      )
+    );
+
+    unsubs.push(
+      onValue(
+        ref(db, 'hostDutyLogs'),
+        (snap) => {
+          clearNodeError('hostDutyLogs');
+          setRawHostDutyLogs(snap.val());
+        },
+        recordNodeError('hostDutyLogs', false)
+      )
+    );
+
     const timer = window.setTimeout(() => setLoading(false), 3500);
 
     return () => {
@@ -521,6 +580,8 @@ export function FirebaseDataProvider({
       referralEarnings: rawReferralEarnings,
       ratings: rawRatings,
       violations: rawViolations,
+      rechargeRequests: rawRechargeRequests,
+      hostDutyLogs: rawHostDutyLogs,
     }),
     [
       rawUsers,
@@ -540,6 +601,8 @@ export function FirebaseDataProvider({
       rawReferralEarnings,
       rawRatings,
       rawViolations,
+      rawRechargeRequests,
+      rawHostDutyLogs,
     ]
   );
 
@@ -626,6 +689,16 @@ export function FirebaseDataProvider({
   );
 
   const violations = useMemo(() => normalizeViolations(rawViolations), [rawViolations]);
+
+  const rechargeRequests = useMemo(
+    () => normalizeRechargeRequests(rawRechargeRequests),
+    [rawRechargeRequests]
+  );
+
+  const hostDutyLogs = useMemo(
+    () => normalizeHostDutyLogs(rawHostDutyLogs),
+    [rawHostDutyLogs]
+  );
 
   const updateUserProfile = async (uid: string, patch: Record<string, unknown>) => {
     await update(ref(db, `users/${uid}`), {
@@ -787,6 +860,8 @@ export function FirebaseDataProvider({
     const cleanAge = Math.max(18, Math.min(80, Math.round(Number(persona.age) || 22)));
     const cleanGender = persona.gender.trim() || 'Female';
 
+    const isFreeAI = Boolean(persona.isFreeAI);
+
     // Dual-sync: write to /aiPersonas/{botId} (preserving gallery) AND mirror public fields to /users/{botId}
     const updates: Record<string, unknown> = {
       [`aiPersonas/${botId}/id`]: botId,
@@ -802,6 +877,9 @@ export function FirebaseDataProvider({
       [`aiPersonas/${botId}/photoURL`]: cleanPhoto,
       [`aiPersonas/${botId}/isOnline`]: Boolean(persona.isOnline),
       [`aiPersonas/${botId}/isActive`]: Boolean(persona.isActive),
+      [`aiPersonas/${botId}/isFreeAI`]: isFreeAI,
+      [`aiPersonas/${botId}/freeChat`]: isFreeAI,
+      [`aiPersonas/${botId}/chatCoinCost`]: isFreeAI ? 0 : null,
       [`aiPersonas/${botId}/updatedAt`]: now,
 
       // Mirror public profile fields to /users/{botId} so it appears in Swipe Deck, Grid, Chats & Voice Calling
@@ -819,11 +897,30 @@ export function FirebaseDataProvider({
       [`users/${botId}/role`]: 'ai_bot',
       [`users/${botId}/isOnline`]: Boolean(persona.isOnline),
       [`users/${botId}/isActive`]: Boolean(persona.isActive),
+      [`users/${botId}/isFreeAI`]: isFreeAI,
+      [`users/${botId}/freeChat`]: isFreeAI,
+      [`users/${botId}/chatCoinCost`]: isFreeAI ? 0 : null,
       [`users/${botId}/isVerifiedHost`]: false,
       [`users/${botId}/updatedAt`]: now,
     };
 
     await update(ref(db), updates);
+  };
+
+  const toggleAiPersonaFreeMode = async (botId: string, isFreeAI: boolean) => {
+    const cleanId = botId.trim();
+    if (!cleanId) return;
+    const now = Date.now();
+    await update(ref(db), {
+      [`aiPersonas/${cleanId}/isFreeAI`]: isFreeAI,
+      [`aiPersonas/${cleanId}/freeChat`]: isFreeAI,
+      [`aiPersonas/${cleanId}/chatCoinCost`]: isFreeAI ? 0 : null,
+      [`aiPersonas/${cleanId}/updatedAt`]: now,
+      [`users/${cleanId}/isFreeAI`]: isFreeAI,
+      [`users/${cleanId}/freeChat`]: isFreeAI,
+      [`users/${cleanId}/chatCoinCost`]: isFreeAI ? 0 : null,
+      [`users/${cleanId}/updatedAt`]: now,
+    });
   };
 
   const deleteAiPersona = async (botId: string) => {
@@ -883,32 +980,133 @@ export function FirebaseDataProvider({
   };
 
   const saveMonetization = async (config: MonetizationConfig) => {
+    const now = Date.now();
+    const cleanAgencyPhone = (config.agencyWhatsappNumber || '').replace(/[^\d+]/g, '').trim();
+    const cleanTemplate = (config.agencyWhatsappTemplate || '').trim();
     await update(ref(db, 'appConfig/monetization'), {
       ...config,
-      updatedAt: Date.now(),
+      agencyWhatsappNumber: cleanAgencyPhone,
+      agencyWhatsappTemplate: cleanTemplate,
+      updatedAt: now,
     });
     await update(ref(db, 'appConfig'), {
       voiceCallCoinsPerMin: config.voiceCallCoinsPerMin,
       videoCallCoinsPerMin: config.videoCallCoinsPerMin,
+      perMessageCoinCharge: config.perMessageCoinCharge,
+      humanHostReplyCoins: config.humanHostReplyCoins,
+      aiAvatarReplyCoins: config.aiAvatarReplyCoins,
+      followRewardCoins: config.followRewardCoins,
+      agencyWhatsapp: cleanAgencyPhone,
+      agencyWhatsappNumber: cleanAgencyPhone,
+      agencyWhatsappTemplate: cleanTemplate,
+      economyRates: {
+        perMessageCoinCharge: config.perMessageCoinCharge,
+        userChatDeductionRate: config.perMessageCoinCharge,
+        humanHostReplyCoins: config.humanHostReplyCoins,
+        aiAvatarReplyCoins: config.aiAvatarReplyCoins,
+        followRewardCoins: config.followRewardCoins,
+        updatedAt: now,
+      },
+      agency: {
+        whatsappNumber: cleanAgencyPhone,
+        agencyWhatsappNumber: cleanAgencyPhone,
+        messageTemplate: cleanTemplate,
+        agencyWhatsappTemplate: cleanTemplate,
+        updatedAt: now,
+      },
     });
+  };
+
+  const seedDefaultCoinPacks = async () => {
+    const packMap: Record<string, CoinPack> = {};
+    DEFAULT_STARTER_COIN_PACKS.forEach((p) => {
+      packMap[p.id] = p;
+    });
+    await Promise.all([
+      set(ref(db, 'appConfig/coinPacks'), packMap),
+      set(ref(db, 'coinPacks'), packMap),
+    ]);
   };
 
   const saveCoinPack = async (pack: CoinPack) => {
-    await set(ref(db, `appConfig/coinPacks/${pack.id}`), {
+    const now = Date.now();
+    const payload = {
       id: pack.id,
+      title: (pack.title || pack.badge || `${pack.coins} Coins Pack`).trim(),
       inrPrice: Math.max(0, Number(pack.inrPrice) || 0),
+      priceInr: Math.max(0, Number(pack.inrPrice) || 0),
       coins: Math.max(0, Math.round(Number(pack.coins) || 0)),
       bonusCoins: Math.max(0, Math.round(Number(pack.bonusCoins) || 0)),
       badge: pack.badge.trim(),
+      imageUrl: (pack.imageUrl || '').trim(),
       isComboVip: Boolean(pack.isComboVip),
       offerEndsAt: pack.offerEndsAt || null,
       isActive: Boolean(pack.isActive),
-      updatedAt: Date.now(),
-    });
+      updatedAt: now,
+    };
+    await Promise.all([
+      set(ref(db, `appConfig/coinPacks/${pack.id}`), payload),
+      set(ref(db, `coinPacks/${pack.id}`), payload),
+    ]);
   };
 
   const deleteCoinPack = async (id: string) => {
-    await remove(ref(db, `appConfig/coinPacks/${id}`));
+    await Promise.all([
+      remove(ref(db, `appConfig/coinPacks/${id}`)),
+      remove(ref(db, `coinPacks/${id}`)),
+    ]);
+  };
+
+  const approveRechargeRequest = async (req: RechargeRequest) => {
+    const now = Date.now();
+    const targetUser = userMap.get(req.uid);
+    const totalCoinsToCredit = Math.max(0, Math.round((req.coins || 0) + (req.bonusCoins || 0)));
+    const updates: Record<string, unknown> = {
+      [`rechargeRequests/${req.id}/status`]: 'approved',
+      [`rechargeRequests/${req.id}/coinsCredited`]: true,
+      [`rechargeRequests/${req.id}/approvedAt`]: now,
+      [`rechargeRequests/${req.id}/updatedAt`]: now,
+    };
+
+    if (!req.coinsCredited && req.uid && totalCoinsToCredit > 0) {
+      const currentCoins = targetUser?.coins ?? 0;
+      const coinKey = targetUser?.coinKey || 'coins';
+      const nextBalance = currentCoins + totalCoinsToCredit;
+      updates[`users/${req.uid}/${coinKey}`] = nextBalance;
+      if (coinKey !== 'coins') {
+        updates[`users/${req.uid}/coins`] = nextBalance;
+      }
+      updates[`users/${req.uid}/updatedAt`] = now;
+
+      const txKey = push(ref(db, 'transactions')).key;
+      if (txKey) {
+        updates[`transactions/${txKey}`] = {
+          uid: req.uid,
+          userId: req.uid,
+          amount: totalCoinsToCredit,
+          amountInr: req.amountInr,
+          type: 'recharge',
+          reason: `WhatsApp Agency Recharge Approved: ${req.packTitle} (+${totalCoinsToCredit} Coins / ₹${req.amountInr})`,
+          balanceBefore: currentCoins,
+          balanceAfter: nextBalance,
+          timestamp: now,
+          createdAt: now,
+        };
+      }
+    }
+
+    await update(ref(db), updates);
+  };
+
+  const rejectRechargeRequest = async (req: RechargeRequest, reason: string) => {
+    const cleanReason = reason.trim() || 'Rejected by admin';
+    const now = Date.now();
+    await update(ref(db, `rechargeRequests/${req.id}`), {
+      status: 'rejected',
+      adminNote: cleanReason,
+      rejectionReason: cleanReason,
+      updatedAt: now,
+    });
   };
 
   const seedStarterGifts = async () => {
@@ -994,8 +1192,100 @@ export function FirebaseDataProvider({
       maxEngagementCoinsPerHost: Math.max(0, Math.round(Number(settings.maxEngagementCoinsPerHost) || 500)),
       tiers: tiersMap,
       upgradeTiers: normalizedTiers,
+      dutyRules: settings.dutyRules,
       updatedAt: Date.now(),
     });
+  };
+
+  const saveHostDutyRules = async (rules: HostDutyRulesConfig) => {
+    const now = Date.now();
+    const cleanRules: HostDutyRulesConfig = {
+      dailyActiveDutyTargetMinutes: Math.max(
+        30,
+        Math.round(Number(rules.dailyActiveDutyTargetMinutes) || 330)
+      ),
+      absentPenaltyPercent: Math.max(
+        0,
+        Math.min(100, Number(rules.absentPenaltyPercent) || 50)
+      ),
+      levels: rules.levels.map((lvl, idx) => ({
+        level: idx + 1,
+        label: (lvl.label || `Level ${idx + 1}`).trim(),
+        dailySalaryInr: Math.max(0, Number(lvl.dailySalaryInr) || 50),
+        minAttendancePercent: Math.max(0, Math.min(100, Number(lvl.minAttendancePercent) || 0)),
+        minStarRating: Math.max(0, Math.min(5, Number(lvl.minStarRating) || 0)),
+        minViews: Math.max(0, Math.round(Number(lvl.minViews) || 0)),
+        minFollowers: Math.max(0, Math.round(Number(lvl.minFollowers) || 0)),
+      })),
+    };
+
+    await update(ref(db), {
+      'appConfig/hostDutyRules': { ...cleanRules, updatedAt: now },
+      'appConfig/hostSettings/dutyRules': { ...cleanRules, updatedAt: now },
+    });
+  };
+
+  const setHostSalaryLevel = async (uid: string, level: number) => {
+    const clamped = Math.max(1, Math.min(5, Math.round(level)));
+    const now = Date.now();
+    await update(ref(db, `users/${uid}`), {
+      salaryLevel: clamped,
+      hostSalaryLevel: clamped,
+      updatedAt: now,
+    });
+  };
+
+  const adjustHostSalaryBalance = async (params: {
+    uid: string;
+    deltaInr: number;
+    type: HostDutyLogEntry['type'];
+    note: string;
+  }) => {
+    const { uid, deltaInr, type, note } = params;
+    const host = userMap.get(uid);
+    const currentSalaryBal = host?.salaryBalanceInr ?? 0;
+    const nextSalaryBal = Math.round((currentSalaryBal + deltaInr) * 100) / 100;
+    const currentHostWallet = host?.hostWalletInr ?? 0;
+    const nextHostWallet = Math.round((currentHostWallet + deltaInr) * 100) / 100;
+    const now = Date.now();
+    const dateKey = new Date(now).toISOString().slice(0, 10);
+    const logKey = push(ref(db, `hostDutyLogs/${uid}`)).key || `log_${now}`;
+
+    const updates: Record<string, unknown> = {
+      [`users/${uid}/salaryBalanceInr`]: nextSalaryBal,
+      [`users/${uid}/dutySalaryBalanceInr`]: nextSalaryBal,
+      [`users/${uid}/hostWalletInr`]: nextHostWallet,
+      [`users/${uid}/updatedAt`]: now,
+      [`hostDutyLogs/${uid}/${logKey}`]: {
+        uid,
+        dateKey,
+        activeMinutes: host?.todayActiveMinutes ?? 0,
+        targetMinutes:
+          appConfig.hostSettings.dutyRules?.dailyActiveDutyTargetMinutes ?? 330,
+        salaryLevel: host?.salaryLevel ?? 1,
+        amountDeltaInr: deltaInr,
+        type,
+        note: note.trim() || 'Admin salary / penalty override',
+        timestamp: now,
+        createdAt: now,
+      },
+    };
+
+    const txKey = push(ref(db, 'transactions')).key;
+    if (txKey) {
+      updates[`transactions/${txKey}`] = {
+        uid,
+        userId: uid,
+        amount: Math.abs(deltaInr),
+        amountInr: deltaInr,
+        type: deltaInr < 0 ? 'admin_debit' : 'host_earning',
+        reason: `Host Salary Ledger (${type}): ${deltaInr >= 0 ? `+₹${deltaInr}` : `-₹${Math.abs(deltaInr)}`} — ${note.trim() || 'Admin override'}`,
+        timestamp: now,
+        createdAt: now,
+      };
+    }
+
+    await update(ref(db), updates);
   };
 
   const approveHostApplication = async (
@@ -1297,6 +1587,8 @@ export function FirebaseDataProvider({
     referralEarnings,
     userRatings,
     violations,
+    rechargeRequests,
+    hostDutyLogs,
     updateUserProfile,
     adjustUserCoins,
     setUserBanState,
@@ -1311,6 +1603,7 @@ export function FirebaseDataProvider({
     saveReceptionistConfig,
     saveAnshikaConfig,
     saveAiPersona,
+    toggleAiPersonaFreeMode,
     deleteAiPersona,
     saveAppTheme,
     saveBanners,
@@ -1318,8 +1611,11 @@ export function FirebaseDataProvider({
     saveCategory,
     deleteCategory,
     saveMonetization,
+    seedDefaultCoinPacks,
     saveCoinPack,
     deleteCoinPack,
+    approveRechargeRequest,
+    rejectRechargeRequest,
     seedStarterGifts,
     saveChatGift,
     deleteChatGift,
@@ -1328,6 +1624,9 @@ export function FirebaseDataProvider({
     addPersonaPhoto,
     deletePersonaPhoto,
     saveHostSettings,
+    saveHostDutyRules,
+    setHostSalaryLevel,
+    adjustHostSalaryBalance,
     approveHostApplication,
     rejectHostApplication,
     updateHostWithdrawalStatus,

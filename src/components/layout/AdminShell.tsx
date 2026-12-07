@@ -210,7 +210,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <BrandMark className="h-7 w-7 shrink-0" />
+            <BrandMark className="h-9 w-9 shrink-0" />
             {!collapsed && (
               <span className="font-display text-base font-bold tracking-tight text-zinc-100 whitespace-nowrap">
                 {runtimeConfig.brandName} Admin
@@ -285,7 +285,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
           <aside className="relative z-10 flex h-full w-72 max-w-[82vw] flex-col border-r border-white/[0.08] bg-[#0D0D11]">
             <div className="flex h-14 items-center justify-between border-b border-white/[0.08] px-4">
               <div className="flex items-center gap-2.5">
-                <BrandMark className="h-7 w-7" />
+                <BrandMark className="h-9 w-9 shrink-0" />
                 <span className="font-display text-base font-bold tracking-tight text-zinc-100">
                   {runtimeConfig.brandName} Admin
                 </span>

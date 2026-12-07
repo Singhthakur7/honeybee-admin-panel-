@@ -55,6 +55,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
     saveGroqApiKey,
     saveAnshikaConfig,
     saveAiPersona,
+    toggleAiPersonaFreeMode,
     deleteAiPersona,
     addPersonaPhoto,
     deletePersonaPhoto,
@@ -100,6 +101,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
   const [botPhotoUrl, setBotPhotoUrl] = useState('');
   const [botOnline, setBotOnline] = useState(true);
   const [botActive, setBotActive] = useState(true);
+  const [botFreeAi, setBotFreeAi] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savingBot, setSavingBot] = useState(false);
 
@@ -225,6 +227,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
     setBotPhotoUrl('');
     setBotOnline(true);
     setBotActive(true);
+    setBotFreeAi(false);
   };
 
   const handleEditBot = (bot: AiPersona) => {
@@ -239,6 +242,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
     setBotPhotoUrl(bot.photoUrl);
     setBotOnline(bot.isOnline);
     setBotActive(bot.isActive);
+    setBotFreeAi(Boolean(bot.isFreeAI));
     setGalleryBotId(bot.id);
   };
 
@@ -284,6 +288,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
         photoUrl: botPhotoUrl.trim(),
         isOnline: botOnline,
         isActive: botActive,
+        isFreeAI: botFreeAi,
       });
 
       toast(
@@ -317,6 +322,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
         photoUrl: bot.photoUrl,
         isOnline: field === 'isOnline' ? !bot.isOnline : bot.isOnline,
         isActive: field === 'isActive' ? !bot.isActive : bot.isActive,
+        isFreeAI: bot.isFreeAI,
       });
       toast('info', `Updated ${bot.name} (${field}) in /aiPersonas & /users`);
     } catch (err) {
@@ -803,9 +809,9 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 cursor-pointer">
-              <span className="text-xs font-medium text-zinc-300">Online Now (isOnline)</span>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label className="hb-glass-input flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer">
+              <span className="text-xs font-medium text-zinc-200">Online Now (isOnline)</span>
               <input
                 type="checkbox"
                 checked={botOnline}
@@ -813,13 +819,29 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                 className="h-4 w-4 rounded accent-emerald-500"
               />
             </label>
-            <label className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 cursor-pointer">
-              <span className="text-xs font-medium text-zinc-300">Active Bot (isActive)</span>
+            <label className="hb-glass-input flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer">
+              <span className="text-xs font-medium text-zinc-200">Active Bot (isActive)</span>
               <input
                 type="checkbox"
                 checked={botActive}
                 onChange={(e) => setBotActive(e.target.checked)}
                 className="h-4 w-4 rounded accent-purple-500"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 rounded-xl bg-emerald-500/15 px-3.5 py-2.5 cursor-pointer">
+              <div>
+                <span className="block text-xs font-semibold text-emerald-300">
+                  Free AI (0 Coins)
+                </span>
+                <span className="block text-[10px] text-emerald-200/80">
+                  FREE • 0 Coins chat
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={botFreeAi}
+                onChange={(e) => setBotFreeAi(e.target.checked)}
+                className="h-4 w-4 rounded accent-emerald-400"
               />
             </label>
           </div>
@@ -840,22 +862,25 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
 
         {/* Right Column: Live AI Chatbots List + Real Photo Pool Manager */}
         <div className="space-y-6 xl:col-span-7">
-          <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216]">
-            <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
-              <div className="flex items-center gap-2">
+          <section className="hb-glass-card overflow-hidden rounded-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <Sparkles className="h-4 w-4 text-purple-400" />
                 <h3 className="font-display text-sm font-semibold text-zinc-100">
                   Live AI Companion Chatbots ({formatNumber(aiPersonas.length)})
                 </h3>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 font-mono text-xs font-bold text-emerald-300">
+                  Free AI Profiles Active: {aiPersonas.filter((b) => b.isFreeAI).length}
+                </span>
               </div>
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-zinc-400">
                 Mirrored in <span className="font-mono">/aiPersonas</span> &amp;{' '}
                 <span className="font-mono">/users</span>
               </span>
             </div>
 
             {aiPersonas.length === 0 ? (
-              <div className="px-6 py-14 text-center text-sm text-zinc-500">
+              <div className="px-6 py-14 text-center text-sm text-zinc-400">
                 No AI Chatbots configured in <span className="font-mono">/aiPersonas</span> yet. Use
                 the form on the left to create your first dual-synced AI Companion.
               </div>
@@ -868,7 +893,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                     <div
                       key={bot.id}
                       className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between transition-colors ${
-                        isGallerySelected ? 'bg-purple-500/[0.06]' : 'hover:bg-white/[0.02]'
+                        isGallerySelected ? 'bg-purple-500/[0.08]' : 'hover:bg-white/[0.03]'
                       }`}
                     >
                       <div className="flex items-start gap-3 min-w-0">
@@ -885,6 +910,15 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-semibold text-zinc-100">{bot.name}</p>
+                            {bot.isFreeAI ? (
+                              <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)]">
+                                FREE • 0 Coins
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-zinc-300">
+                                {appConfig.monetization.perMessageCoinCharge} Coins/msg
+                              </span>
+                            )}
                             <span className="font-mono text-xs text-zinc-400">
                               {bot.age}y · {bot.gender} · Voice: {bot.voiceName}
                             </span>
@@ -905,6 +939,42 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {/* Prominent Free AI (0 Coins) Switch */}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={bot.isFreeAI}
+                          onClick={() =>
+                            void toggleAiPersonaFreeMode(bot.id, !bot.isFreeAI)
+                              .then(() =>
+                                toast(
+                                  'success',
+                                  `${bot.name}: ${
+                                    !bot.isFreeAI
+                                      ? 'Enabled Free AI (0 Coins)'
+                                      : 'Switched to Standard Paid Chat'
+                                  }`,
+                                  `Dual-synced to /aiPersonas/${bot.id} & /users/${bot.id}`
+                                )
+                              )
+                              .catch((err) =>
+                                toast('error', 'Failed to toggle Free AI mode', toSafeErrorMessage(err))
+                              )
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold transition-all ${
+                            bot.isFreeAI
+                              ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                              : 'bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]'
+                          }`}
+                        >
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              bot.isFreeAI ? 'bg-emerald-400' : 'bg-zinc-500'
+                            }`}
+                          />
+                          Free AI (0 Coins): {bot.isFreeAI ? 'ON' : 'OFF'}
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => void handleQuickToggleBot(bot, 'isOnline')}
@@ -933,10 +1003,10 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                         <button
                           type="button"
                           onClick={() => setGalleryBotId(bot.id)}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
                             isGallerySelected
-                              ? 'border-purple-500/50 bg-purple-500/20 text-purple-200'
-                              : 'border-white/[0.08] bg-zinc-900 text-zinc-300 hover:text-purple-300'
+                              ? 'bg-purple-500/25 text-purple-200'
+                              : 'bg-white/[0.06] text-zinc-300 hover:text-purple-300'
                           }`}
                         >
                           <Images className="h-3.5 w-3.5" />
@@ -947,7 +1017,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                           type="button"
                           onClick={() => handleEditBot(bot)}
                           aria-label={`Edit ${bot.name}`}
-                          className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-amber-400"
+                          className="hb-glass-pill rounded-lg p-1.5 text-zinc-300 hover:text-amber-400"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
@@ -956,7 +1026,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                           type="button"
                           onClick={() => setConfirmDeleteBot(bot)}
                           aria-label={`Delete ${bot.name}`}
-                          className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-rose-400"
+                          className="hb-glass-pill rounded-lg p-1.5 text-zinc-300 hover:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

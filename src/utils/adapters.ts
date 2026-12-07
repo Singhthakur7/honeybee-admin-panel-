@@ -11,8 +11,11 @@ import type {
   ChatGift,
   CoinPack,
   HostApplication,
+  HostDutyLogEntry,
+  HostDutyRulesConfig,
   HostEarningEntry,
   HostLevel,
+  HostSalaryLevelRule,
   HostSettingsConfig,
   HostUpgradeTier,
   HostWithdrawal,
@@ -27,6 +30,7 @@ import type {
   NormalizedUser,
   PersonaPhoto,
   PromoBanner,
+  RechargeRequest,
   ReceptionistConfig,
   ReceptionistVoiceName,
   ReferralEarningEntry,
@@ -244,6 +248,44 @@ export function normalizeUser(uid: string, rawInput: unknown): NormalizedUser {
     parseTimestamp(raw.timestamp) ??
     createdAt;
 
+  const isFreeAI = Boolean(
+    raw.isFreeAI ??
+      raw.freeAi ??
+      raw.isFreeChat ??
+      raw.freeChat ??
+      (isAiBot && readNumber(raw, ['chatCoinCost', 'perMessageCoinCharge']) === 0)
+  );
+
+  const rawSalaryLevel = readNumber(raw, ['salaryLevel', 'hostSalaryLevel', 'dutySalaryLevel']);
+  const salaryLevel =
+    rawSalaryLevel !== null && rawSalaryLevel >= 1 && rawSalaryLevel <= 5
+      ? Math.round(rawSalaryLevel)
+      : 1;
+
+  const rawDutyMins = readNumber(raw, [
+    'todayActiveMinutes',
+    'activeDutyMinutes',
+    'dutyMinutesToday',
+    'todayDutyMinutes',
+  ]);
+  const rawDutySecs = readNumber(raw, ['todayActiveSeconds', 'dutySecondsToday', 'activeSecondsToday']);
+  const todayActiveMinutes =
+    rawDutyMins !== null
+      ? Math.max(0, Math.round(rawDutyMins))
+      : rawDutySecs !== null
+        ? Math.max(0, Math.round(rawDutySecs / 60))
+        : 0;
+
+  const attendanceScore =
+    readNumber(raw, ['attendanceScore', 'disciplineScore', 'attendancePercent']) ?? 100;
+  const followersCount =
+    readNumber(raw, ['followersCount', 'followerCount', 'followers', 'fansCount']) ?? 0;
+  const viewsCount =
+    readNumber(raw, ['viewsCount', 'profileViews', 'totalViews', 'views']) ?? 0;
+  const salaryBalanceInr =
+    readNumber(raw, ['salaryBalanceInr', 'dutySalaryBalanceInr', 'hostSalaryBalanceInr', 'salaryWalletInr']) ??
+    0;
+
   return {
     uid,
     name,
@@ -263,12 +305,19 @@ export function normalizeUser(uid: string, rawInput: unknown): NormalizedUser {
     banReason: readString(raw, ['banReason', 'blockReason']),
     isVerified,
     isAiBot,
+    isFreeAI,
     role: readString(raw, ['role'], isAiBot ? 'ai_bot' : isHost ? 'host' : 'user'),
     tags: readStringArray(raw.tags ?? raw.categories),
     isHost,
     isVerifiedHost,
     hostTier: readString(raw, ['hostTier', 'tier'], isHost ? 'tier_1' : ''),
     hostLevel,
+    salaryLevel,
+    todayActiveMinutes,
+    attendanceScore,
+    followersCount,
+    viewsCount,
+    salaryBalanceInr,
     starRating,
     ratingCount,
     aiAvatarEnabled,
@@ -951,6 +1000,12 @@ export const DEFAULT_CATEGORIES: AppCategory[] = [
 export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
   coinsPerInr: 10,
   perMessageCoinCharge: 2,
+  humanHostReplyCoins: 2,
+  aiAvatarReplyCoins: 0.5,
+  followRewardCoins: 25,
+  agencyWhatsappNumber: '919999999999',
+  agencyWhatsappTemplate:
+    'Hi HoneyBee Agency! I want to recharge {coins} Coins (₹{price}) for my account ({userName} / ID: {uid}).',
   voiceCallCoinsPerMin: 20,
   videoCallCoinsPerMin: 50,
   hostPayoutPercent: 36,
@@ -960,6 +1015,33 @@ export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
   minWithdrawalInr: 500,
   chatRetentionLimit: 10,
 };
+
+export const DEFAULT_STARTER_COIN_PACKS: CoinPack[] = [
+  {
+    id: 'pack_100',
+    title: 'Starter Hive Pack',
+    inrPrice: 10,
+    coins: 100,
+    bonusCoins: 0,
+    badge: 'STARTER • ₹10',
+    imageUrl: '',
+    isComboVip: false,
+    offerEndsAt: null,
+    isActive: true,
+  },
+  {
+    id: 'pack_1000',
+    title: 'Mega Honey Pack',
+    inrPrice: 99,
+    coins: 1000,
+    bonusCoins: 0,
+    badge: 'POPULAR • BEST VALUE',
+    imageUrl: '',
+    isComboVip: true,
+    offerEndsAt: null,
+    isActive: true,
+  },
+];
 
 export const DEFAULT_STARTER_GIFTS: ChatGift[] = [
   { id: 'rose', name: 'Rose', emoji: '🌹', imageUrl: '', coinPrice: 10, isActive: true },
@@ -1013,6 +1095,60 @@ export const DEFAULT_HOST_UPGRADE_TIERS: HostUpgradeTier[] = [
   },
 ];
 
+export const DEFAULT_HOST_SALARY_LEVELS: HostSalaryLevelRule[] = [
+  {
+    level: 1,
+    label: 'Level 1 (Base Entry)',
+    dailySalaryInr: 50,
+    minAttendancePercent: 70,
+    minStarRating: 3.5,
+    minViews: 0,
+    minFollowers: 0,
+  },
+  {
+    level: 2,
+    label: 'Level 2 (Consistent Host)',
+    dailySalaryInr: 75,
+    minAttendancePercent: 80,
+    minStarRating: 3.8,
+    minViews: 200,
+    minFollowers: 25,
+  },
+  {
+    level: 3,
+    label: 'Level 3 (Rising Star)',
+    dailySalaryInr: 100,
+    minAttendancePercent: 88,
+    minStarRating: 4.0,
+    minViews: 600,
+    minFollowers: 100,
+  },
+  {
+    level: 4,
+    label: 'Level 4 (4★+ Pro Host)',
+    dailySalaryInr: 150,
+    minAttendancePercent: 93,
+    minStarRating: 4.3,
+    minViews: 1500,
+    minFollowers: 300,
+  },
+  {
+    level: 5,
+    label: 'Level 5 (Super Hard / Elite)',
+    dailySalaryInr: 200,
+    minAttendancePercent: 97,
+    minStarRating: 4.7,
+    minViews: 5000,
+    minFollowers: 1000,
+  },
+];
+
+export const DEFAULT_HOST_DUTY_RULES: HostDutyRulesConfig = {
+  dailyActiveDutyTargetMinutes: 330,
+  absentPenaltyPercent: 50,
+  levels: DEFAULT_HOST_SALARY_LEVELS,
+};
+
 export const DEFAULT_HOST_SETTINGS: HostSettingsConfig = {
   registrationFeeBaseInr: 500,
   gstInr: 90,
@@ -1021,6 +1157,7 @@ export const DEFAULT_HOST_SETTINGS: HostSettingsConfig = {
   aiHostEngagementEnabled: true,
   maxEngagementCoinsPerHost: 500,
   upgradeTiers: DEFAULT_HOST_UPGRADE_TIERS,
+  dutyRules: DEFAULT_HOST_DUTY_RULES,
 };
 
 export const DEFAULT_RECEPTIONIST_CONFIG: ReceptionistConfig = {
@@ -1085,6 +1222,8 @@ function normalizeCategoriesNode(rawNode: unknown): AppCategory[] {
 
 function normalizeMonetizationNode(rawNode: unknown, rootRaw: Record<string, unknown>): MonetizationConfig {
   const raw = isRecord(rawNode) ? rawNode : {};
+  const economyRaw = isRecord(rootRaw.economyRates) ? rootRaw.economyRates : {};
+  const agencyRaw = isRecord(rootRaw.agency) ? rootRaw.agency : {};
   let levels = DEFAULT_MONETIZATION_CONFIG.referralLevelPercents;
   if (Array.isArray(raw.referralLevelPercents)) {
     const parsed = raw.referralLevelPercents.map((v) => Number(v)).filter((n) => Number.isFinite(n));
@@ -1099,10 +1238,51 @@ function normalizeMonetizationNode(rawNode: unknown, rootRaw: Record<string, unk
       .filter((n) => Number.isFinite(n));
     if (arr.length > 0) levels = arr;
   }
+
+  const perMessageCoinCharge =
+    readNumber(raw, ['perMessageCoinCharge', 'userChatDeductionRate']) ??
+    readNumber(economyRaw, ['perMessageCoinCharge', 'userChatDeductionRate']) ??
+    readNumber(rootRaw, ['perMessageCoinCharge']) ??
+    DEFAULT_MONETIZATION_CONFIG.perMessageCoinCharge;
+
+  const humanHostReplyCoins =
+    readNumber(raw, ['humanHostReplyCoins', 'hostReplyCoins', 'humanReplyEarningCoins']) ??
+    readNumber(economyRaw, ['humanHostReplyCoins', 'hostReplyCoins']) ??
+    readNumber(rootRaw, ['humanHostReplyCoins']) ??
+    DEFAULT_MONETIZATION_CONFIG.humanHostReplyCoins;
+
+  const aiAvatarReplyCoins =
+    readNumber(raw, ['aiAvatarReplyCoins', 'offlineAiReplyCoins', 'aiReplyEarningCoins']) ??
+    readNumber(economyRaw, ['aiAvatarReplyCoins', 'offlineAiReplyCoins']) ??
+    readNumber(rootRaw, ['aiAvatarReplyCoins']) ??
+    DEFAULT_MONETIZATION_CONFIG.aiAvatarReplyCoins;
+
+  const followRewardCoins =
+    readNumber(raw, ['followRewardCoins', 'favoriteRewardCoins', 'followBonusCoins']) ??
+    readNumber(economyRaw, ['followRewardCoins', 'favoriteRewardCoins']) ??
+    readNumber(rootRaw, ['followRewardCoins']) ??
+    DEFAULT_MONETIZATION_CONFIG.followRewardCoins;
+
+  const agencyWhatsappNumber =
+    readString(raw, ['agencyWhatsappNumber', 'whatsappAgencyNumber']) ||
+    readString(agencyRaw, ['whatsappNumber', 'agencyWhatsappNumber', 'phone']) ||
+    readString(rootRaw, ['agencyWhatsapp', 'agencyWhatsappNumber', 'supportWhatsapp']) ||
+    DEFAULT_MONETIZATION_CONFIG.agencyWhatsappNumber;
+
+  const agencyWhatsappTemplate =
+    readString(raw, ['agencyWhatsappTemplate', 'whatsappMessageTemplate']) ||
+    readString(agencyRaw, ['messageTemplate', 'agencyWhatsappTemplate']) ||
+    readString(rootRaw, ['agencyWhatsappTemplate']) ||
+    DEFAULT_MONETIZATION_CONFIG.agencyWhatsappTemplate;
+
   return {
     coinsPerInr: readNumber(raw, ['coinsPerInr']) ?? DEFAULT_MONETIZATION_CONFIG.coinsPerInr,
-    perMessageCoinCharge:
-      readNumber(raw, ['perMessageCoinCharge']) ?? DEFAULT_MONETIZATION_CONFIG.perMessageCoinCharge,
+    perMessageCoinCharge,
+    humanHostReplyCoins,
+    aiAvatarReplyCoins,
+    followRewardCoins,
+    agencyWhatsappNumber,
+    agencyWhatsappTemplate,
     voiceCallCoinsPerMin:
       readNumber(raw, ['voiceCallCoinsPerMin']) ??
       readNumber(rootRaw, ['voiceCallCoinsPerMin']) ??
@@ -1132,12 +1312,23 @@ function normalizeCoinPacksNode(rawNode: unknown): CoinPack[] {
   const list: CoinPack[] = [];
   Object.entries(rawNode).forEach(([id, item]) => {
     if (!isRecord(item)) return;
+    const inrPrice = readNumber(item, ['inrPrice', 'priceInr', 'price']) ?? 0;
+    const coins = readNumber(item, ['coins', 'baseCoins']) ?? 0;
+    const rawImg = readString(item, ['imageUrl', 'iconUrl', 'image', 'offerImage']);
+    const badge = readString(item, ['badge', 'tag']);
+    const title = readString(
+      item,
+      ['title', 'name', 'packTitle'],
+      badge || `${coins} Coins Pack`
+    );
     list.push({
       id,
-      inrPrice: readNumber(item, ['inrPrice', 'priceInr', 'price']) ?? 0,
-      coins: readNumber(item, ['coins', 'baseCoins']) ?? 0,
+      title,
+      inrPrice,
+      coins,
       bonusCoins: readNumber(item, ['bonusCoins', 'bonus']) ?? 0,
-      badge: readString(item, ['badge', 'tag']),
+      badge,
+      imageUrl: isSafeHttpUrl(rawImg) ? rawImg : '',
       isComboVip: Boolean(item.isComboVip ?? false),
       offerEndsAt: parseTimestamp(item.offerEndsAt),
       isActive: item.isActive !== false && item.active !== false,
@@ -1205,7 +1396,67 @@ function parseSingleUpgradeTier(id: string, rec: Record<string, unknown>, idx: n
   };
 }
 
-function normalizeHostSettingsNode(rawNode: unknown): HostSettingsConfig {
+function normalizeHostDutyRulesNode(rawDutyNode: unknown): HostDutyRulesConfig {
+  const raw = isRecord(rawDutyNode) ? rawDutyNode : {};
+  const dailyActiveDutyTargetMinutes =
+    readNumber(raw, ['dailyActiveDutyTargetMinutes', 'targetMinutes', 'dutyTargetMinutes']) ??
+    DEFAULT_HOST_DUTY_RULES.dailyActiveDutyTargetMinutes;
+  const absentPenaltyPercent =
+    readNumber(raw, ['absentPenaltyPercent', 'penaltyPercent', 'incompleteDutyPenaltyPercent']) ??
+    DEFAULT_HOST_DUTY_RULES.absentPenaltyPercent;
+
+  const rawLevels = raw.levels ?? raw.salaryLevels;
+  const parsedLevels: HostSalaryLevelRule[] = [];
+
+  if (Array.isArray(rawLevels)) {
+    rawLevels.forEach((item, idx) => {
+      if (!isRecord(item)) return;
+      const fallback = DEFAULT_HOST_SALARY_LEVELS[idx] ?? DEFAULT_HOST_SALARY_LEVELS[0];
+      parsedLevels.push({
+        level: readNumber(item, ['level']) ?? idx + 1,
+        label: readString(item, ['label', 'name', 'title'], fallback.label),
+        dailySalaryInr: readNumber(item, ['dailySalaryInr', 'salaryInr', 'dailyInr']) ?? fallback.dailySalaryInr,
+        minAttendancePercent:
+          readNumber(item, ['minAttendancePercent', 'attendancePercent']) ?? fallback.minAttendancePercent,
+        minStarRating: readNumber(item, ['minStarRating', 'starRating']) ?? fallback.minStarRating,
+        minViews: readNumber(item, ['minViews', 'views']) ?? fallback.minViews,
+        minFollowers: readNumber(item, ['minFollowers', 'followers']) ?? fallback.minFollowers,
+      });
+    });
+  } else if (isRecord(rawLevels)) {
+    Object.entries(rawLevels).forEach(([key, item], idx) => {
+      if (!isRecord(item)) return;
+      const lvlNum = readNumber(item, ['level']) ?? (Number(key.replace(/\D/g, '')) || idx + 1);
+      const fallback =
+        DEFAULT_HOST_SALARY_LEVELS.find((l) => l.level === lvlNum) ??
+        DEFAULT_HOST_SALARY_LEVELS[idx] ??
+        DEFAULT_HOST_SALARY_LEVELS[0];
+      parsedLevels.push({
+        level: lvlNum,
+        label: readString(item, ['label', 'name', 'title'], fallback.label),
+        dailySalaryInr: readNumber(item, ['dailySalaryInr', 'salaryInr', 'dailyInr']) ?? fallback.dailySalaryInr,
+        minAttendancePercent:
+          readNumber(item, ['minAttendancePercent', 'attendancePercent']) ?? fallback.minAttendancePercent,
+        minStarRating: readNumber(item, ['minStarRating', 'starRating']) ?? fallback.minStarRating,
+        minViews: readNumber(item, ['minViews', 'views']) ?? fallback.minViews,
+        minFollowers: readNumber(item, ['minFollowers', 'followers']) ?? fallback.minFollowers,
+      });
+    });
+  }
+
+  const finalLevels =
+    parsedLevels.length > 0
+      ? parsedLevels.sort((a, b) => a.level - b.level)
+      : DEFAULT_HOST_SALARY_LEVELS;
+
+  return {
+    dailyActiveDutyTargetMinutes,
+    absentPenaltyPercent,
+    levels: finalLevels,
+  };
+}
+
+function normalizeHostSettingsNode(rawNode: unknown, rootRaw?: Record<string, unknown>): HostSettingsConfig {
   const raw = isRecord(rawNode) ? rawNode : {};
   let upgradeTiers: HostUpgradeTier[] = DEFAULT_HOST_UPGRADE_TIERS;
   const rawTiersSource = raw.tiers ?? raw.upgradeTiers;
@@ -1229,6 +1480,8 @@ function normalizeHostSettingsNode(rawNode: unknown): HostSettingsConfig {
   const total =
     readNumber(raw, ['totalRegistrationFeeInr']) ?? base + gst;
 
+  const dutySource = raw.dutyRules ?? (isRecord(rootRaw) ? rootRaw.hostDutyRules : undefined);
+
   return {
     registrationFeeBaseInr: base,
     gstInr: gst,
@@ -1243,6 +1496,7 @@ function normalizeHostSettingsNode(rawNode: unknown): HostSettingsConfig {
       readNumber(raw, ['maxEngagementCoinsPerHost', 'maxEngagementCoins']) ??
       DEFAULT_HOST_SETTINGS.maxEngagementCoinsPerHost,
     upgradeTiers,
+    dutyRules: normalizeHostDutyRulesNode(dutySource),
   };
 }
 
@@ -1301,6 +1555,14 @@ export function normalizeAiPersonas(rawAiPersonas: unknown, rawUsers: unknown): 
     ]);
     const rawVoice = readString(merged, ['voiceName', 'voice'], 'Kore') as ReceptionistVoiceName;
 
+    const isFreeAI = Boolean(
+      merged.isFreeAI ??
+        merged.freeAi ??
+        merged.isFreeChat ??
+        merged.freeChat ??
+        readNumber(merged, ['chatCoinCost', 'perMessageCoinCharge']) === 0
+    );
+
     list.push({
       id: botId,
       name: readString(merged, ['name', 'displayName', 'fullName'], `AI Companion ${botId.slice(0, 6)}`),
@@ -1317,6 +1579,7 @@ export function normalizeAiPersonas(rawAiPersonas: unknown, rawUsers: unknown): 
       photoUrl: isSafeHttpUrl(rawPhoto) ? rawPhoto : '',
       isOnline: merged.isOnline !== false,
       isActive: merged.isActive !== false && merged.enabled !== false,
+      isFreeAI,
       gallery: galleries[botId] ?? [],
       createdAt: parseTimestamp(merged.createdAt) ?? parseTimestamp(merged.updatedAt),
       raw: merged,
@@ -1324,6 +1587,105 @@ export function normalizeAiPersonas(rawAiPersonas: unknown, rawUsers: unknown): 
   }
 
   return list.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function normalizeRechargeRequests(rawNode: unknown): RechargeRequest[] {
+  if (!isRecord(rawNode)) return [];
+  const list: RechargeRequest[] = [];
+
+  const pushRequest = (id: string, val: Record<string, unknown>, fallbackUid = '') => {
+    const rawStatus = readString(val, ['status'], 'pending').toLowerCase();
+    const status: RechargeRequest['status'] =
+      rawStatus === 'approved' || rawStatus === 'completed' || rawStatus === 'paid'
+        ? 'approved'
+        : rawStatus === 'rejected' || rawStatus === 'declined'
+          ? 'rejected'
+          : 'pending';
+    const coins = readNumber(val, ['coins', 'baseCoins', 'coinAmount']) ?? 0;
+    const bonusCoins = readNumber(val, ['bonusCoins', 'bonus']) ?? 0;
+    const amountInr = readNumber(val, ['amountInr', 'priceInr', 'inrPrice', 'amount', 'price']) ?? 0;
+    list.push({
+      id,
+      uid: readString(val, ['uid', 'userId', 'requesterUid'], fallbackUid),
+      userName: readString(val, ['userName', 'name', 'displayName'], 'User'),
+      userPhone: readString(val, ['userPhone', 'phone', 'mobile']),
+      packId: readString(val, ['packId', 'offerId'], `pack_${coins}`),
+      packTitle: readString(val, ['packTitle', 'title', 'packName', 'badge'], `${coins} Coins Pack`),
+      coins,
+      bonusCoins,
+      amountInr,
+      utrOrNote: readString(val, ['utrOrNote', 'utr', 'paymentRef', 'transactionId', 'note']),
+      status,
+      adminNote: readString(val, ['adminNote', 'rejectionReason', 'reason']),
+      coinsCredited: Boolean(val.coinsCredited ?? status === 'approved'),
+      createdAt: parseTimestamp(val.createdAt) ?? parseTimestamp(val.timestamp),
+      updatedAt: parseTimestamp(val.updatedAt),
+      raw: val,
+    });
+  };
+
+  for (const [key, val] of Object.entries(rawNode)) {
+    if (!isRecord(val)) continue;
+    const isDirect =
+      'coins' in val ||
+      'coinAmount' in val ||
+      'amountInr' in val ||
+      'priceInr' in val ||
+      'packId' in val ||
+      'status' in val;
+    if (isDirect) {
+      pushRequest(key, val);
+    } else {
+      for (const [subKey, subVal] of Object.entries(val)) {
+        if (!isRecord(subVal)) continue;
+        pushRequest(`${key}/${subKey}`, subVal, key);
+      }
+    }
+  }
+
+  return list.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+}
+
+export function normalizeHostDutyLogs(rawNode: unknown): Record<string, HostDutyLogEntry[]> {
+  if (!isRecord(rawNode)) return {};
+  const map: Record<string, HostDutyLogEntry[]> = {};
+
+  for (const [uid, hostVal] of Object.entries(rawNode)) {
+    if (!isRecord(hostVal)) continue;
+    const logs: HostDutyLogEntry[] = [];
+    for (const [entryId, entryVal] of Object.entries(hostVal)) {
+      if (!isRecord(entryVal)) continue;
+      const rawType = readString(entryVal, ['type', 'status'], 'duty_met').toLowerCase();
+      let type: HostDutyLogEntry['type'] = 'duty_met';
+      if (rawType.includes('waive') || rawType.includes('reverse')) {
+        type = 'penalty_waived';
+      } else if (rawType.includes('penalty') || rawType.includes('absent') || rawType.includes('incomplete')) {
+        type = 'absent_penalty';
+      } else if (rawType.includes('manual') || rawType.includes('adjust') || rawType.includes('override')) {
+        type = 'manual_adjustment';
+      }
+
+      logs.push({
+        id: entryId,
+        uid,
+        dateKey: readString(entryVal, ['dateKey', 'date'], entryId.slice(0, 10)),
+        activeMinutes: readNumber(entryVal, ['activeMinutes', 'dutyMinutes', 'minutes']) ?? 0,
+        targetMinutes: readNumber(entryVal, ['targetMinutes', 'dailyTargetMinutes']) ?? 330,
+        salaryLevel: readNumber(entryVal, ['salaryLevel', 'level']) ?? 1,
+        amountDeltaInr: readNumber(entryVal, ['amountDeltaInr', 'deltaInr', 'amountInr', 'inr']) ?? 0,
+        type,
+        note: readString(entryVal, ['note', 'reason', 'description'], 'Daily duty evaluation'),
+        timestamp:
+          parseTimestamp(entryVal.timestamp) ??
+          parseTimestamp(entryVal.createdAt) ??
+          Date.now(),
+      });
+    }
+    logs.sort((a, b) => b.timestamp - a.timestamp);
+    map[uid] = logs;
+  }
+
+  return map;
 }
 
 export function normalizeHostApplications(rawNode: unknown): HostApplication[] {
@@ -1666,7 +2028,7 @@ export function normalizeAppConfig(rawCfg: unknown): AppConfig {
   const coinPacks = normalizeCoinPacksNode(raw.coinPacks);
   const gifts = normalizeGiftsNode(raw.gifts);
   const storeItems = normalizeStoreItemsNode(raw.storeItems);
-  const hostSettings = normalizeHostSettingsNode(raw.hostSettings);
+  const hostSettings = normalizeHostSettingsNode(raw.hostSettings, raw);
 
   return {
     maintenanceMode: Boolean(raw.maintenanceMode ?? false),
