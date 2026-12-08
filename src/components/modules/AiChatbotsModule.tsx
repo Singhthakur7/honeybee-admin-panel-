@@ -386,12 +386,11 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Groq AI Chatbots, Real Photo Pool &amp; Anshika Voice Control
+            AI Profiles, Free AI Toggle, Photo Pool &amp; Voice Guide
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Manage Groq API keys, Anshika Voice Guide (<span className="font-mono text-zinc-300">/appConfig/anshika</span>),
-            and dual-synced AI Companions (<span className="font-mono text-zinc-300">/aiPersonas</span> &amp;{' '}
-            <span className="font-mono text-zinc-300">/users</span>).
+            Create and edit AI companion profiles, turn on &ldquo;Free AI (0 Coins)&rdquo; for any
+            AI profile, upload photos to their gallery, and configure the Anshika Voice Guide.
           </p>
         </div>
 
@@ -410,7 +409,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
           className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121216] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:text-amber-400 transition-colors self-start sm:self-auto"
         >
           <Code2 className="h-3.5 w-3.5" />
-          /aiPersonas Raw JSON
+          Advanced Data View
         </button>
       </div>
 
@@ -429,11 +428,10 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                 </div>
                 <div>
                   <h3 className="font-display text-base font-semibold text-zinc-100">
-                    Groq API Key &amp; Auto-Discovery
+                    Groq AI Key &amp; Connection Test
                   </h3>
                   <p className="text-xs text-zinc-400">
-                    Dual-saved to <span className="font-mono text-purple-300">/appConfig/groqApiKey</span> &amp;{' '}
-                    <span className="font-mono text-purple-300">/appConfig/ai/groqApiKey</span>
+                    Enter your Groq API key to power AI companion chat replies inside the app.
                   </p>
                 </div>
               </div>
@@ -526,7 +524,8 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                   &ldquo;Anshika&rdquo; Voice Guide Control
                 </h3>
                 <p className="text-xs text-zinc-400">
-                  Synced live to <span className="font-mono text-amber-400">/appConfig/anshika</span>
+                  Choose Anshika&apos;s speaking voice and add special announcements or offers she
+                  tells users about.
                 </p>
               </div>
             </div>
@@ -811,7 +810,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="hb-glass-input flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer">
-              <span className="text-xs font-medium text-zinc-200">Online Now (isOnline)</span>
+              <span className="text-xs font-medium text-zinc-200">Show Online Now</span>
               <input
                 type="checkbox"
                 checked={botOnline}
@@ -820,7 +819,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
               />
             </label>
             <label className="hb-glass-input flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer">
-              <span className="text-xs font-medium text-zinc-200">Active Bot (isActive)</span>
+              <span className="text-xs font-medium text-zinc-200">Active in App</span>
               <input
                 type="checkbox"
                 checked={botActive}

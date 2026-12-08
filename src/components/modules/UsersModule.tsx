@@ -84,9 +84,24 @@ export function UsersModule({
     e.stopPropagation();
     try {
       await navigator.clipboard.writeText(uid);
-      toast('info', 'UID copied', uid);
+      toast('info', 'Account ID copied', uid);
     } catch {
-      toast('error', 'Failed to copy UID');
+      toast('error', 'Failed to copy Account ID');
+    }
+  };
+
+  const formatHostTierLabel = (tier: string): string => {
+    switch (tier) {
+      case 'tier_1':
+        return 'Starter Bee (Tier 1)';
+      case 'tier_2':
+        return 'Pro Bee (Tier 2)';
+      case 'tier_3':
+        return 'Elite Bee (Tier 3)';
+      case 'tier_4':
+        return 'Queen Bee Master';
+      default:
+        return tier || 'Host';
     }
   };
 
@@ -95,12 +110,10 @@ export function UsersModule({
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Users, Hosts, Ratings &amp; AI Avatar Monitor
+            Users, Hosts &amp; Profile Directory
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Live registry from <span className="font-mono text-zinc-300">/users</span> &amp;{' '}
-            <span className="font-mono text-zinc-300">/ratings</span> with Host Green Tick, AI
-            Avatar mode (`auto` | `manual`), and wallet controls.
+            Search any user or host, check their coin balance and income, or click &ldquo;View Details&rdquo; to edit their profile, add coins, or manage host privileges.
           </p>
         </div>
 
@@ -111,7 +124,7 @@ export function UsersModule({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, UID, email, referral..."
+              placeholder="Search name, phone, email, referral..."
               className="w-full rounded-xl border border-white/[0.08] bg-[#121216] py-2 pl-10 pr-3.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/60 focus:outline-none"
             />
           </div>
@@ -119,12 +132,12 @@ export function UsersModule({
           <div className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#121216] p-1 overflow-x-auto">
             {(
               [
-                { key: 'all', label: 'All', count: counts.all },
+                { key: 'all', label: 'All Accounts', count: counts.all },
                 { key: 'verifiedHosts', label: 'Verified Hosts', count: counts.verifiedHosts },
                 { key: 'standard', label: 'Standard Users', count: counts.standard },
-                { key: 'aiBots', label: 'AI Chatbots', count: counts.aiBots },
-                { key: 'banned', label: 'Banned', count: counts.banned },
-                { key: 'online', label: 'Online', count: counts.online },
+                { key: 'aiBots', label: 'AI Companions', count: counts.aiBots },
+                { key: 'banned', label: 'Blocked', count: counts.banned },
+                { key: 'online', label: 'Online Now', count: counts.online },
               ] as const
             ).map((tab) => (
               <button
@@ -164,25 +177,25 @@ export function UsersModule({
           <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
             <Users className="h-8 w-8 text-zinc-600" />
             <p className="mt-3 text-sm font-medium text-zinc-200">
-              {users.length === 0 ? 'No users in Firebase yet' : 'No users match this filter'}
+              {users.length === 0 ? 'No registered users yet' : 'No accounts match this filter'}
             </p>
             <p className="mt-1 text-xs text-zinc-500">
               {users.length === 0
-                ? 'Registered accounts in /users will stream in here automatically.'
-                : 'Try clearing your search query or switching the status filter.'}
+                ? 'Registered accounts from the HoneyBee app will appear here automatically.'
+                : 'Try clearing your search box or selecting a different account filter tab.'}
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] border-collapse text-left">
+            <table className="w-full min-w-[920px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-500">
-                  <th className="px-5 py-3.5">User / Role</th>
-                  <th className="px-4 py-3.5">UID &amp; Referral</th>
-                  <th className="px-4 py-3.5">Presence &amp; Avatar</th>
-                  <th className="px-4 py-3.5 text-right">Coins &amp; Earnings</th>
-                  <th className="px-4 py-3.5">Rating</th>
-                  <th className="px-4 py-3.5">Status</th>
+                <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-400">
+                  <th className="px-5 py-3.5">Person &amp; Account Type</th>
+                  <th className="px-4 py-3.5">Contact &amp; Referral Code</th>
+                  <th className="px-4 py-3.5">Online Status</th>
+                  <th className="px-4 py-3.5 text-right">Coin Wallet &amp; Income</th>
+                  <th className="px-4 py-3.5">User Rating</th>
+                  <th className="px-4 py-3.5">Account Status</th>
                   <th className="px-5 py-3.5 text-right">Actions</th>
                 </tr>
               </thead>
@@ -193,12 +206,12 @@ export function UsersModule({
                     onClick={() => setSelectedUid(user.uid)}
                     className="cursor-pointer hover:bg-white/[0.025] transition-colors"
                   >
-                    <td className="px-5 py-3">
+                    <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
                         <UserAvatar src={user.avatar} name={user.name} size="md" />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="truncate font-medium text-zinc-100 max-w-[175px]">
+                            <p className="truncate font-semibold text-zinc-100 max-w-[180px]">
                               {user.name}
                             </p>
                             {user.isVerifiedHost && (
@@ -222,67 +235,71 @@ export function UsersModule({
                             {user.isAiBot && (
                               <span className="inline-flex items-center gap-1 rounded-md border border-purple-500/35 bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-medium text-purple-300 whitespace-nowrap">
                                 <Bot className="h-3 w-3" />
-                                AI Bot
+                                AI Companion
                               </span>
                             )}
                             {user.isHost && (
-                              <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
-                                {user.hostTier || 'Host'}
+                              <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                                {formatHostTierLabel(user.hostTier)}
                               </span>
                             )}
                           </div>
                           <p className="truncate text-xs text-zinc-500 max-w-[220px]">
-                            {user.email || user.phone || formatRelativeTime(user.createdAt)}
+                            Joined {formatRelativeTime(user.createdAt)}
                           </p>
                         </div>
                       </div>
                     </td>
 
-                    <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={(e) => void handleCopyUid(e, user.uid)}
-                        title="Copy UID"
-                        className="inline-flex items-center gap-1.5 font-mono text-xs text-zinc-400 hover:text-amber-400 transition-colors"
-                      >
-                        <span className="max-w-[115px] truncate">{user.uid}</span>
-                        <Copy className="h-3 w-3 shrink-0" />
-                      </button>
-                      <p className="font-mono text-[11px] text-zinc-500">
-                        Code: {user.referralCode || '—'}
+                    <td className="px-4 py-3.5">
+                      <p className="truncate text-xs font-medium text-zinc-200 max-w-[190px]">
+                        {user.phone || user.email || 'No phone / email'}
                       </p>
+                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-zinc-500">
+                        <span>Referral: {user.referralCode || '—'}</span>
+                        <span aria-hidden="true">·</span>
+                        <button
+                          type="button"
+                          onClick={(e) => void handleCopyUid(e, user.uid)}
+                          title={`Copy Account ID (${user.uid})`}
+                          className="inline-flex items-center gap-1 text-zinc-400 hover:text-amber-400 transition-colors"
+                        >
+                          <span>Copy ID</span>
+                          <Copy className="h-2.5 w-2.5 shrink-0" />
+                        </button>
+                      </div>
                     </td>
 
-                    <td className="px-4 py-3 text-xs whitespace-nowrap">
+                    <td className="px-4 py-3.5 text-xs whitespace-nowrap">
                       <div className="space-y-0.5">
                         <span
                           className={
                             user.isOnline ? 'font-medium text-emerald-400' : 'text-zinc-500'
                           }
                         >
-                          {user.isOnline ? 'Online' : 'Offline'}
+                          {user.isOnline ? '● Online Now' : '○ Offline'}
                         </span>
                         {user.isHost && (
-                          <p className="font-mono text-[11px] text-purple-300">
-                            Avatar: {user.aiAvatarMode.toUpperCase()}
+                          <p className="text-[11px] text-purple-300">
+                            Offline AI Reply: {user.aiAvatarMode === 'auto' ? 'Auto ON' : 'Manual'}
                           </p>
                         )}
                       </div>
                     </td>
 
-                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                    <td className="px-4 py-3.5 text-right font-mono text-xs tabular-nums whitespace-nowrap">
                       <p className="text-sm font-semibold text-amber-400">
-                        {formatNumber(user.coins)} c
+                        {formatNumber(user.coins)} Coins
                       </p>
                       {(user.hostEarnedCoins > 0 || user.referralEarnedInr > 0) && (
                         <p className="text-[11px] text-emerald-400">
-                          Host: {formatNumber(user.hostEarnedCoins)}c · Ref: ₹
+                          Host Income: {formatNumber(user.hostEarnedCoins)}c · Referral: ₹
                           {formatNumber(user.referralEarnedInr)}
                         </p>
                       )}
                     </td>
 
-                    <td className="px-4 py-3 font-mono text-xs text-zinc-300 whitespace-nowrap">
+                    <td className="px-4 py-3.5 font-mono text-xs text-zinc-300 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 text-amber-400">
                         <Star className="h-3.5 w-3.5 fill-amber-400" />
                         {user.starRating.toFixed(1)}
@@ -290,42 +307,51 @@ export function UsersModule({
                       <span className="text-zinc-500">({user.ratingCount})</span>
                     </td>
 
-                    <td className="px-4 py-3 text-xs whitespace-nowrap">
+                    <td className="px-4 py-3.5 text-xs whitespace-nowrap">
                       {user.isBanned ? (
-                        <span className="font-medium text-rose-400">Banned</span>
+                        <span className="inline-flex items-center rounded-full bg-rose-500/15 px-2.5 py-0.5 font-semibold text-rose-300">
+                          Blocked
+                        </span>
                       ) : user.isVerifiedHost ? (
-                        <span className="font-medium text-emerald-400">Verified Host</span>
+                        <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-300">
+                          Verified Host
+                        </span>
                       ) : user.isVerified ? (
-                        <span className="font-medium text-amber-400">Verified</span>
+                        <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-300">
+                          Verified User
+                        </span>
                       ) : (
-                        <span className="text-zinc-400">Active</span>
+                        <span className="inline-flex items-center rounded-full bg-white/[0.06] px-2.5 py-0.5 font-medium text-zinc-300">
+                          Active
+                        </span>
                       )}
                     </td>
 
                     <td
-                      className="px-5 py-3 text-right whitespace-nowrap"
+                      className="px-5 py-3.5 text-right whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setSelectedUid(user.uid)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-amber-500/40 hover:text-amber-300 transition-colors"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/25 transition-colors"
                         >
                           <SlidersHorizontal className="h-3 w-3" />
-                          Inspect
+                          View Details
                         </button>
                         <button
                           type="button"
                           onClick={() =>
                             onOpenRawJson({
-                              title: `User: ${user.name}`,
+                              title: `User Record: ${user.name}`,
                               path: `users/${user.uid}`,
                               data: user.raw,
                             })
                           }
-                          aria-label={`Inspect JSON for ${user.name}`}
-                          className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-amber-400 transition-colors"
+                          title="Technical Data (Raw JSON)"
+                          aria-label={`Inspect technical data for ${user.name}`}
+                          className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-500 hover:text-amber-400 transition-colors"
                         >
                           <Code2 className="h-3.5 w-3.5" />
                         </button>

@@ -141,11 +141,11 @@ export function CategoriesModule({ onOpenRawJson }: CategoriesModuleProps) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Dynamic Categories
+            App Categories &amp; Discovery Rooms
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Control discovery &amp; room mood categories synced live with{' '}
-            <span className="font-mono text-zinc-300">/appConfig/categories</span>.
+            Add, rename, reorder, or hide the mood and discovery categories shown on the home screen
+            of the HoneyBee app.
           </p>
         </div>
 

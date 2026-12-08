@@ -72,12 +72,14 @@ export function LikesModule({ onInspectUser, onOpenRawJson }: LikesModuleProps) 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Likes &amp; Matches Monitor
+            Likes, Favorites &amp; Mutual Matches
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Live swipe/like relationships from <span className="font-mono text-zinc-300">/likes</span>{' '}
-            · <span className="font-mono text-amber-400 tabular-nums">{formatNumber(mutualCount)}</span>{' '}
-            mutual matches detected.
+            See who liked or favorited whom in the app ·{' '}
+            <span className="font-mono text-amber-400 font-semibold tabular-nums">
+              {formatNumber(mutualCount)}
+            </span>{' '}
+            mutual matches found.
           </p>
         </div>
 

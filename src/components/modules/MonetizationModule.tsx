@@ -108,6 +108,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
   // Recharge Request Queue state
   const [reqFilter, setReqFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [busyReqId, setBusyReqId] = useState<string | null>(null);
+  const [confirmApproveReq, setConfirmApproveReq] = useState<RechargeRequest | null>(null);
   const [rejectModalReq, setRejectModalReq] = useState<RechargeRequest | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -372,11 +373,12 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Economy, Coin Rates, Dynamic Offers &amp; WhatsApp Agency Recharges
+            Coin Packs, Pricing, Split Rates &amp; WhatsApp Recharges
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Real-time control over Human vs AI Avatar reply earnings, Follow rewards, dynamic coin
-            packs, WhatsApp Agency recharge approvals, and the 7-Level Hive commission engine.
+            Set coin prices, control how many coins human hosts and AI replies earn, create coin
+            recharge packs, and approve WhatsApp Agency coin recharge requests. Changes update
+            immediately in the user&apos;s app.
           </p>
         </div>
 
@@ -392,7 +394,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
           className="hb-glass-pill inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-zinc-200 hover:text-amber-300 transition-colors self-start sm:self-auto"
         >
           <Code2 className="h-3.5 w-3.5" />
-          Raw Economy JSON
+          Advanced Data View
         </button>
       </div>
 
@@ -614,11 +616,11 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
             <TrendingUp className="h-4 w-4 text-amber-400" />
             <div>
               <h3 className="font-display text-base font-semibold text-zinc-100">
-                Call Rates, Payout Split &amp; Multi-Level Hive Commission Engine
+                Call Rates, Host Payout Share &amp; 7-Level Referral Commissions
               </h3>
               <p className="text-xs text-zinc-400">
-                Synced live to <span className="font-mono text-zinc-300">/appConfig/monetization</span>{' '}
-                &amp; <span className="font-mono text-zinc-300">/appConfig/economyRates</span>.
+                Control coin conversion value, voice/video call rates per minute, host payout
+                percentage, and multi-level referral percentages.
               </p>
             </div>
           </div>
@@ -626,7 +628,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                Coins per ₹1 (coinsPerInr)
+                Coins per ₹1 Rupee
               </label>
               <input
                 type="number"
@@ -665,7 +667,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                Host Payout Share % (hostPayoutPercent)
+                Host Payout Share (%)
               </label>
               <input
                 type="number"
@@ -679,7 +681,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                AI Avatar Offline Host Share %
+                Offline AI Reply Host Share (%)
               </label>
               <input
                 type="number"
@@ -693,7 +695,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                Direct Host Referral Bonus ₹
+                Direct Host Referral Bonus (₹ INR)
               </label>
               <input
                 type="number"
@@ -706,7 +708,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                Minimum Host Withdrawal ₹
+                Minimum Host Withdrawal (₹ INR)
               </label>
               <input
                 type="number"
@@ -719,7 +721,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                Rolling Chat Auto-Delete Limit
+                Saved Chat Messages Limit
               </label>
               <input
                 type="number"
@@ -736,10 +738,11 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold text-zinc-200">
-                  Dynamic Multi-Level Hive Referral Commission Percentages (referralLevelPercents)
+                  7-Level Referral Team Commission Percentages (Level 1 to Level {levels.length})
                 </p>
                 <p className="text-[11px] text-zinc-400">
-                  Supports 5 to 7+ levels (default: [20, 10, 5, 3, 2, 1, 0.5] = 41.5% total)
+                  Percentage of referral commission paid to each upline level (default: 20%, 10%, 5%,
+                  3%, 2%, 1%, 0.5%)
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1012,11 +1015,11 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
               <Coins className="h-4 w-4 text-amber-400" />
               <div>
                 <h3 className="font-display text-base font-semibold text-zinc-100">
-                  Live Coin Recharge Packs ({packs.length})
+                  Active Coin Recharge Packs ({packs.length})
                 </h3>
                 <p className="text-xs text-zinc-400">
-                  Synced live to <span className="font-mono text-zinc-300">/appConfig/coinPacks</span>{' '}
-                  &amp; <span className="font-mono text-zinc-300">/coinPacks</span>.
+                  All coin packs shown here appear immediately inside the user&apos;s Coin Store in
+                  the app.
                 </p>
               </div>
             </div>
@@ -1177,17 +1180,17 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-display text-base font-semibold text-zinc-100">
-                  WhatsApp Agency Recharge Requests Queue (/rechargeRequests)
+                  WhatsApp Agency Coin Recharge Requests
                 </h3>
                 {pendingRechargesCount > 0 && (
                   <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-300">
-                    {pendingRechargesCount} Pending
+                    {pendingRechargesCount} Pending Approval
                   </span>
                 )}
               </div>
               <p className="text-xs text-zinc-400">
-                1-Click Approve immediately credits the user’s live coin balance and writes an audit
-                record in <span className="font-mono text-zinc-300">/transactions</span>.
+                When a user orders coins via WhatsApp Agency, click &ldquo;Approve &amp; Credit&rdquo;
+                to add the coins directly to their wallet.
               </p>
             </div>
           </div>
@@ -1290,7 +1293,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
                             req.status === 'approved'
                               ? 'bg-emerald-500/15 text-emerald-300'
                               : req.status === 'rejected'
@@ -1298,7 +1301,11 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
                                 : 'bg-amber-500/15 text-amber-300'
                           }`}
                         >
-                          {req.status}
+                          {req.status === 'approved'
+                            ? 'Approved'
+                            : req.status === 'rejected'
+                              ? 'Rejected'
+                              : 'Pending Approval'}
                         </span>
                         {req.adminNote && (
                           <p className="mt-1 text-[11px] text-zinc-400">{req.adminNote}</p>
@@ -1310,7 +1317,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() => void handleApproveRecharge(req)}
+                              onClick={() => setConfirmApproveReq(req)}
                               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 transition-colors disabled:opacity-50"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
@@ -1401,12 +1408,36 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
       <ConfirmModal
         open={Boolean(confirmDeletePack)}
         title={`Delete ₹${confirmDeletePack?.inrPrice ?? ''} (${confirmDeletePack?.coins ?? ''} Coins) pack?`}
-        description="This removes the pack immediately from /appConfig/coinPacks & /coinPacks in Firebase."
-        confirmLabel="Delete Pack"
+        description="Are you sure you want to remove this coin recharge pack from the user app?"
+        confirmLabel="Yes, Delete Pack"
         tone="danger"
         busy={deletingPack}
         onConfirm={() => void handleDeletePack()}
         onCancel={() => setConfirmDeletePack(null)}
+      />
+
+      <ConfirmModal
+        open={Boolean(confirmApproveReq)}
+        title="Approve & Credit Coins?"
+        description={
+          confirmApproveReq
+            ? `Are you sure you want to approve and credit +${formatNumber(
+                (confirmApproveReq.coins || 0) + (confirmApproveReq.bonusCoins || 0)
+              )} Coins (₹${formatNumber(confirmApproveReq.amountInr)}) to ${
+                confirmApproveReq.userName || confirmApproveReq.uid
+              }?`
+            : ''
+        }
+        confirmLabel="Yes, Approve & Credit"
+        tone="amber"
+        busy={Boolean(confirmApproveReq && busyReqId === confirmApproveReq.id)}
+        onConfirm={() => {
+          if (!confirmApproveReq) return;
+          const target = confirmApproveReq;
+          setConfirmApproveReq(null);
+          void handleApproveRecharge(target);
+        }}
+        onCancel={() => setConfirmApproveReq(null)}
       />
     </div>
   );

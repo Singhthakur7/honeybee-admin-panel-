@@ -80,11 +80,11 @@ export function DbExplorerModule({ onOpenRawJson }: DbExplorerModuleProps) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Live DB Explorer
+            Advanced Database Backup &amp; Inspector
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Inspect raw real-time JSON trees streamed from Firebase Realtime Database to verify live
-            sync across all HoneyBee nodes.
+            Read-only technical view of the live database records synced between this Admin Panel
+            and the HoneyBee Android app.
           </p>
         </div>
 

@@ -43,6 +43,7 @@ import {
   formatTimestamp,
 } from '../../utils/adapters';
 import { toSafeErrorMessage } from '../../utils/apiError';
+import { ConfirmModal } from '../ui/ConfirmModal';
 import { UserAvatar } from '../ui/UserAvatar';
 
 interface HostsModuleProps {
@@ -52,6 +53,15 @@ interface HostsModuleProps {
 }
 
 type HostsSubTab = 'applications' | 'directory' | 'dutySalary' | 'hive' | 'payouts' | 'settings';
+
+function formatFriendlyTier(tier?: string): string {
+  const key = (tier || '').toLowerCase();
+  if (key === 'tier_1') return 'Starter Bee (Tier 1)';
+  if (key === 'tier_2') return 'Pro Bee (Tier 2)';
+  if (key === 'tier_3') return 'Elite Bee (Tier 3)';
+  if (key === 'tier_4') return 'Queen Bee Master (Tier 4)';
+  return tier || 'Starter Bee (Tier 1)';
+}
 
 const HOST_LEVELS: HostLevel[] = ['Bronze', 'Silver', 'Gold', 'Diamond'];
 
@@ -185,6 +195,14 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
   const [vAction, setVAction] = useState('');
   const [vAlsoBan, setVAlsoBan] = useState(false);
   const [creatingViolation, setCreatingViolation] = useState(false);
+
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    tone: 'danger' | 'amber';
+    run: () => Promise<void>;
+  } | null>(null);
 
   useEffect(() => {
     setBaseFee(String(hs.registrationFeeBaseInr));
@@ -537,11 +555,12 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Hosts, Tiers &amp; 7-Level Hive Network
+            Hosts, Approvals, Income &amp; Withdrawals
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Manage ₹590 host onboarding, 4-tier upgrades (₹590 / ₹5K / ₹10K / ₹50K), verified host
-            directory, 7-level Hive referral teams, payouts, and policy violations.
+            Approve new host registrations and membership upgrades, process host withdrawal requests,
+            track the 5.5-hour daily duty timer, and view 7-level referral teams. Changes update
+            immediately in the user&apos;s app.
           </p>
         </div>
 
@@ -557,7 +576,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
           className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121216] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:text-amber-400 self-start sm:self-auto"
         >
           <Code2 className="h-3.5 w-3.5" />
-          Host Settings JSON
+          Advanced Data View
         </button>
       </div>
 
@@ -565,38 +584,38 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
       <div className="hb-glass-card flex flex-wrap items-center gap-1.5 rounded-2xl p-1.5">
         {[
           {
-            key: 'dutySalary' as const,
-            label: 'Duty Timer & 5-Level Salary',
-            icon: Clock,
-            badge: hosts.length,
-          },
-          {
             key: 'applications' as const,
-            label: 'Applications & Tiers',
+            label: 'Pending Host Approvals',
             icon: ClipboardCheck,
             badge: pendingAppsCount,
           },
           {
+            key: 'payouts' as const,
+            label: 'Withdrawal Requests & Warnings',
+            icon: Wallet,
+            badge: pendingWithdrawalsCount,
+          },
+          {
+            key: 'dutySalary' as const,
+            label: '5.5h Duty Timer & Daily Salary',
+            icon: Clock,
+            badge: hosts.length,
+          },
+          {
             key: 'directory' as const,
-            label: 'Verified Hosts & Team',
+            label: 'Verified Hosts & Income',
             icon: Crown,
             badge: hosts.length,
           },
           {
             key: 'hive' as const,
-            label: '7-Level Hive Inspector',
+            label: '7-Level Referral Team Tree',
             icon: Network,
             badge: undefined,
           },
           {
-            key: 'payouts' as const,
-            label: 'Withdrawals & Violations',
-            icon: Wallet,
-            badge: pendingWithdrawalsCount,
-          },
-          {
             key: 'settings' as const,
-            label: 'Host Settings & 4 Tiers',
+            label: 'Host Fees & 4 Membership Tiers',
             icon: Settings2,
             badge: tiers.length,
           },
@@ -642,11 +661,11 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                 </div>
                 <div>
                   <h3 className="font-display text-base font-semibold text-zinc-100">
-                    Global Host 5.5-Hour Duty Timer, 5-Level Daily Salary &amp; 50% Absent Penalty Engine
+                    Daily 5.5-Hour Host Duty Timer, 5-Level Daily Salary &amp; 50% Absent Penalty Rules
                   </h3>
                   <p className="text-xs text-zinc-400">
-                    Synced live to <span className="font-mono text-zinc-300">/appConfig/hostDutyRules</span> &amp;{' '}
-                    <span className="font-mono text-zinc-300">/appConfig/hostSettings/dutyRules</span>.
+                    Set the daily active duty target, 50% missed-duty penalty percentage, and daily
+                    salary amounts for Levels 1 to 5. Changes sync immediately to the host app.
                   </p>
                 </div>
               </div>
@@ -1087,11 +1106,11 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-4">
             <div>
               <h3 className="font-display text-base font-semibold text-zinc-100">
-                Host Onboarding Fee &amp; 4-Tier Upgrade Matrix (/appConfig/hostSettings)
+                Host Registration Fee &amp; 4 Membership Tiers
               </h3>
               <p className="mt-0.5 text-xs text-zinc-400">
-                Configure base registration fee, GST, UPI payment instructions, AI Host engagement cap,
-                and the 4 Bee tiers (`tier_1` to `tier_4`).
+                Set the host registration fee, GST, UPI payment instructions, offline AI auto-reply
+                limit, and the 4 Bee membership tiers.
               </p>
             </div>
             <button
@@ -1387,11 +1406,12 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
             <div>
               <h3 className="font-display text-sm font-semibold text-zinc-100">
-                Host Onboarding &amp; Tier Upgrade Queue (/hostApplications)
+                Host Registration &amp; Tier Upgrade Requests
               </h3>
               <p className="text-xs text-zinc-500">
-                Filter by status and application type (`onboarding` vs `tier_upgrade`). One-click
-                approve is idempotent (`bonusCredited` guard).
+                Review payment screenshots and approve or reject new host registrations and membership
+                tier upgrades. Approving automatically promotes the host and credits the referrer&apos;s
+                bonus.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1481,19 +1501,23 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                             {user?.name || app.userName || 'Unknown Applicant'}
                           </button>
                           <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                            {app.type === 'tier_upgrade' ? 'Tier Upgrade' : '₹590 Onboarding'} ·{' '}
-                            {app.targetTier || app.requestedTier}
+                            {app.type === 'tier_upgrade' ? 'Tier Upgrade' : '₹590 Host Registration'} ·{' '}
+                            {formatFriendlyTier(app.targetTier || app.requestedTier)}
                           </span>
                           <span
-                            className={`rounded-md px-2 py-0.5 text-[11px] font-medium capitalize ${
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                               app.status === 'approved'
                                 ? 'bg-emerald-500/15 text-emerald-400'
                                 : app.status === 'rejected'
                                   ? 'bg-rose-500/15 text-rose-400'
-                                  : 'bg-zinc-800 text-zinc-300'
+                                  : 'bg-amber-500/15 text-amber-300'
                             }`}
                           >
-                            {app.status}
+                            {app.status === 'approved'
+                              ? 'Approved'
+                              : app.status === 'rejected'
+                                ? 'Rejected'
+                                : 'Pending Approval'}
                           </span>
                           {app.bonusCredited && (
                             <span className="rounded-md bg-emerald-500/12 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
@@ -1503,9 +1527,9 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400 font-mono">
-                          <span>UID: {app.uid || '—'}</span>
-                          <span>Amount: ₹{formatNumber(app.amountInr)}</span>
-                          {app.paymentRef && <span>UPI Ref/UTR: {app.paymentRef}</span>}
+                          <span>Account ID: {app.uid || '—'}</span>
+                          <span>Amount Paid: ₹{formatNumber(app.amountInr)}</span>
+                          {app.paymentRef && <span>Payment Ref / UTR: {app.paymentRef}</span>}
                           {genderVal && <span>Gender: {genderVal}</span>}
                           {phoneVal && <span>Phone: {phoneVal}</span>}
                           <span>{formatTimestamp(app.createdAt)}</span>
@@ -1523,7 +1547,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                             <span className="font-semibold">
                               {referrer?.name || app.referredByCode || app.referredByUid || user?.referredBy}
                             </span>{' '}
-                            {app.referredByCode ? `(Code: ${app.referredByCode})` : ''} · Direct bonus ₹
+                            {app.referredByCode ? `(Code: ${app.referredByCode})` : ''} · Direct referral bonus ₹
                             {appConfig.monetization.directHostReferralBonusInr}
                           </p>
                         )}
@@ -1546,7 +1570,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                                 referrerPolicy="no-referrer"
                                 className="h-6 w-6 rounded object-cover"
                               />
-                              <span>Preview Payment Screenshot</span>
+                              <span>View Payment Screenshot</span>
                               <ExternalLink className="h-3 w-3" />
                             </button>
                           </div>
@@ -1563,22 +1587,44 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                             onChange={(e) =>
                               setRejectNotes((prev) => ({ ...prev, [app.id]: e.target.value }))
                             }
-                            placeholder="Rejection reason / note"
+                            placeholder="Optional rejection note..."
                             className="rounded-lg border border-white/[0.08] bg-[#09090B] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
                           />
                           <button
                             type="button"
                             disabled={busyAppId === app.id}
-                            onClick={() => void handleApproveApp(app)}
+                            onClick={() =>
+                              setPendingConfirm({
+                                title: 'Approve Host Application?',
+                                description: `Are you sure you want to approve ${
+                                  user?.name || app.userName || app.uid
+                                } for ${formatFriendlyTier(
+                                  app.targetTier || app.requestedTier
+                                )} (₹${formatNumber(app.amountInr)})?`,
+                                confirmLabel: 'Yes, Approve Host',
+                                tone: 'amber',
+                                run: () => handleApproveApp(app),
+                              })
+                            }
                             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            One-Click Approve
+                            Approve
                           </button>
                           <button
                             type="button"
                             disabled={busyAppId === app.id}
-                            onClick={() => void handleRejectApp(app)}
+                            onClick={() =>
+                              setPendingConfirm({
+                                title: 'Reject Host Application?',
+                                description: `Are you sure you want to reject the host application from ${
+                                  user?.name || app.userName || app.uid
+                                }?`,
+                                confirmLabel: 'Yes, Reject Application',
+                                tone: 'danger',
+                                run: () => handleRejectApp(app),
+                              })
+                            }
                             className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/12 px-3.5 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
                           >
                             <XCircle className="h-3.5 w-3.5" />
@@ -1615,11 +1661,11 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
           <div className="flex flex-col gap-3 border-b border-white/[0.06] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-display text-sm font-semibold text-zinc-100">
-                Verified Hosts &amp; Direct Team Directory ({hosts.length})
+                Verified Hosts, Income Breakdown &amp; Direct Team ({hosts.length})
               </h3>
               <p className="text-xs text-zinc-500">
-                Live view of <span className="font-mono">/users</span> where{' '}
-                <span className="font-mono">isHost === true</span>
+                View every active host&apos;s membership tier, green verification badge, direct host
+                income, level/referral income, and referred team members.
               </p>
             </div>
             <div className="relative w-full sm:w-64">
@@ -1636,20 +1682,20 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
 
           {filteredHosts.length === 0 ? (
             <div className="px-6 py-16 text-center text-sm text-zinc-500">
-              No verified hosts found yet. Approve an application or set{' '}
-              <span className="font-mono">isHost: true</span> on a user profile.
+              No verified hosts found yet. Approve a pending host application or turn on Host status
+              from a user&apos;s profile drawer.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[960px] border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-500">
-                    <th className="px-5 py-3">Host &amp; Tier</th>
-                    <th className="px-4 py-3">Green Tick</th>
-                    <th className="px-4 py-3">Level &amp; Rating</th>
-                    <th className="px-4 py-3">Host &amp; Referral Balances</th>
-                    <th className="px-4 py-3">AI Avatar Mode</th>
-                    <th className="px-4 py-3">Hive Team</th>
+                  <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-400">
+                    <th className="px-5 py-3">Host &amp; Membership Tier</th>
+                    <th className="px-4 py-3">Green Tick Badge</th>
+                    <th className="px-4 py-3">Badge Level &amp; Rating</th>
+                    <th className="px-4 py-3">Direct Host &amp; Referral Income</th>
+                    <th className="px-4 py-3">Offline AI Auto-Reply</th>
+                    <th className="px-4 py-3">Referred Team</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.06] text-sm">
@@ -1670,8 +1716,9 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                                 >
                                   {host.name}
                                 </button>
-                                <p className="font-mono text-[11px] text-zinc-500">
-                                  {host.hostTier || 'tier_1'} · {host.uid.slice(0, 12)}
+                                <p className="text-[11px] text-amber-300/90 font-medium">
+                                  {formatFriendlyTier(host.hostTier)} ·{' '}
+                                  <span className="font-mono text-zinc-500">{host.uid.slice(0, 10)}</span>
                                 </p>
                               </div>
                             </div>
@@ -1736,14 +1783,14 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                             </div>
                           </td>
 
-                          <td className="px-4 py-3.5 font-mono text-xs tabular-nums">
+                          <td className="px-4 py-3.5 font-mono text-xs tabular-nums space-y-0.5">
                             <p className="text-zinc-200">
-                              Earned: {formatNumber(host.hostEarnedCoins)} c (₹
+                              Direct Host Income: {formatNumber(host.hostEarnedCoins)} c (₹
                               {coinsToHostInr(host.hostEarnedCoins).toFixed(0)})
                             </p>
                             <p className="text-emerald-400">
-                              Total: {formatNumber(host.hostTotalEarnedCoins)} c · Ref: ₹
-                              {formatNumber(host.referralEarnedInr)}
+                              Level &amp; Referral Income: ₹{formatNumber(host.referralEarnedInr)} ·
+                              Lifetime: {formatNumber(host.hostTotalEarnedCoins)} c
                             </p>
                           </td>
 
@@ -2073,10 +2120,11 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                 <Wallet className="h-4 w-4 text-amber-400" />
                 <div>
                   <h3 className="font-display text-sm font-semibold text-zinc-100">
-                    Host &amp; Referral Withdrawal Queue (/hostWithdrawals)
+                    Host &amp; Referral Withdrawal Requests
                   </h3>
                   <p className="text-xs text-zinc-500">
-                    Verify current Host + Referral balance before marking Paid or Rejecting.
+                    Check the host&apos;s Direct Host Income and Level &amp; Referral Income before
+                    marking a withdrawal as Paid or Rejected.
                   </p>
                 </div>
               </div>
@@ -2100,8 +2148,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
 
             {filteredWithdrawals.length === 0 ? (
               <div className="px-6 py-12 text-center text-sm text-zinc-500">
-                No {withdrawalFilter === 'all' ? '' : withdrawalFilter} withdrawal requests in{' '}
-                <span className="font-mono">/hostWithdrawals</span>.
+                No {withdrawalFilter === 'all' ? '' : withdrawalFilter} withdrawal requests right now.
               </div>
             ) : (
               <div className="divide-y divide-white/[0.06]">
@@ -2130,7 +2177,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                             </span>
                           )}
                           <span
-                            className={`rounded-md px-2 py-0.5 text-[11px] font-medium capitalize ${
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                               w.status === 'paid'
                                 ? 'bg-emerald-500/15 text-emerald-400'
                                 : w.status === 'rejected'
@@ -2138,14 +2185,18 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                                   : 'bg-amber-500/15 text-amber-300'
                             }`}
                           >
-                            {w.status}
+                            {w.status === 'paid'
+                              ? 'Paid'
+                              : w.status === 'rejected'
+                                ? 'Rejected'
+                                : 'Pending Approval'}
                           </span>
                         </div>
 
                         {host && (
                           <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-zinc-300">
                             <span>
-                              Host Earned Coins:{' '}
+                              Direct Host Income:{' '}
                               <strong className="text-amber-400">
                                 {formatNumber(host.hostEarnedCoins)} c
                               </strong>
@@ -2157,18 +2208,30 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                               </strong>
                             </span>
                             <span>
-                              Referral Earned:{' '}
+                              Level &amp; Referral Income:{' '}
                               <strong className="text-emerald-400">
                                 ₹{formatNumber(host.referralEarnedInr)}
+                              </strong>
+                            </span>
+                            <span>
+                              Daily Salary Balance:{' '}
+                              <strong
+                                className={
+                                  host.salaryBalanceInr < 0 ? 'text-rose-400' : 'text-emerald-400'
+                                }
+                              >
+                                {host.salaryBalanceInr < 0
+                                  ? `-₹${formatNumber(Math.abs(host.salaryBalanceInr))}`
+                                  : `₹${formatNumber(host.salaryBalanceInr)}`}
                               </strong>
                             </span>
                           </div>
                         )}
 
                         <p className="font-mono text-xs text-zinc-400 break-all">
-                          {w.upiId ? `UPI: ${w.upiId}` : ''}
+                          {w.upiId ? `UPI ID: ${w.upiId}` : ''}
                           {w.upiId && w.bankDetails ? ' · ' : ''}
-                          {w.bankDetails ? `Bank: ${w.bankDetails}` : ''}
+                          {w.bankDetails ? `Bank Details: ${w.bankDetails}` : ''}
                           {!w.upiId && !w.bankDetails ? 'No payout destination provided' : ''}
                         </p>
                         <p className="text-[11px] text-zinc-500">
@@ -2188,13 +2251,23 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                               onChange={(e) =>
                                 setWithdrawalNotes((prev) => ({ ...prev, [w.id]: e.target.value }))
                               }
-                              placeholder="Payout UTR Ref or rejection reason"
+                              placeholder="Enter UTR Ref or rejection reason..."
                               className="rounded-lg border border-white/[0.08] bg-[#09090B] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
                             />
                             <button
                               type="button"
                               disabled={busyWithdrawalId === w.id}
-                              onClick={() => void handleMarkWithdrawalPaid(w)}
+                              onClick={() =>
+                                setPendingConfirm({
+                                  title: 'Mark Withdrawal as Paid?',
+                                  description: `Are you sure you have paid ₹${formatNumber(
+                                    w.amountInr
+                                  )} to ${host?.name || w.userName || w.uid}?`,
+                                  confirmLabel: 'Yes, Mark as Paid',
+                                  tone: 'amber',
+                                  run: () => handleMarkWithdrawalPaid(w),
+                                })
+                              }
                               className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
@@ -2203,7 +2276,17 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                             <button
                               type="button"
                               disabled={busyWithdrawalId === w.id}
-                              onClick={() => void handleRejectWithdrawal(w)}
+                              onClick={() =>
+                                setPendingConfirm({
+                                  title: 'Reject Withdrawal Request?',
+                                  description: `Are you sure you want to reject the ₹${formatNumber(
+                                    w.amountInr
+                                  )} withdrawal request from ${host?.name || w.userName || w.uid}?`,
+                                  confirmLabel: 'Yes, Reject Request',
+                                  tone: 'danger',
+                                  run: () => handleRejectWithdrawal(w),
+                                })
+                              }
                               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/12 px-3.5 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
                             >
                               <XCircle className="h-3.5 w-3.5" />
@@ -2694,6 +2777,22 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
           </div>
         );
       })()}
+
+      <ConfirmModal
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title || ''}
+        description={pendingConfirm?.description || ''}
+        confirmLabel={pendingConfirm?.confirmLabel || 'Confirm'}
+        tone={pendingConfirm?.tone || 'amber'}
+        busy={Boolean(busyAppId || busyWithdrawalId)}
+        onConfirm={() => {
+          if (!pendingConfirm) return;
+          const action = pendingConfirm.run;
+          setPendingConfirm(null);
+          void action();
+        }}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 }

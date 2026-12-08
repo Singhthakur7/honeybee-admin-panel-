@@ -63,13 +63,11 @@ export function CallsModule({ onOpenRawJson }: CallsModuleProps) {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Calls Monitor &amp; Call History
+            Voice &amp; Video Calls Monitor
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Combines live sessions from <span className="font-mono text-zinc-300">/calls</span>,
-            saved logs from <span className="font-mono text-zinc-300">/callLogs</span> &amp;{' '}
-            <span className="font-mono text-zinc-300">/callHistory</span>, and extracted call
-            records from <span className="font-mono text-zinc-300">/chats</span>.
+            Monitor live ongoing voice and video calls in real time, view past call durations and
+            coin charges, or end any stuck call.
           </p>
         </div>
 

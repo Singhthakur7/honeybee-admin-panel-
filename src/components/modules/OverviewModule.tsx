@@ -267,11 +267,40 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
     }
   };
 
+  const formatLedgerLabel = (type: string): string => {
+    switch (type) {
+      case 'recharge':
+        return 'Coin Recharge';
+      case 'chat_spend':
+        return 'Chat Message';
+      case 'gift':
+        return 'Virtual Gift';
+      case 'voice_call':
+        return 'Voice / Video Call';
+      case 'host_earning':
+        return 'Host Chat / Call Earning';
+      case 'ai_avatar_earning':
+        return 'AI Offline Earning';
+      case 'referral_bonus':
+        return 'Direct Referral Bonus';
+      case 'referral_commission':
+        return 'Level Referral Income';
+      case 'store_purchase':
+        return 'Store Purchase';
+      case 'withdrawal':
+        return 'Host Withdrawal';
+      case 'admin':
+        return 'Admin Adjustment';
+      default:
+        return type.replace(/_/g, ' ');
+    }
+  };
+
   const kpis = [
     {
       label: 'Total Registered Users',
       value: formatNumber(totalUsersCount),
-      sub: `${users.filter((u) => u.isBanned).length} banned · ${users.filter((u) => !u.isAiBot && !u.isHost).length} standard`,
+      sub: `${users.filter((u) => u.isBanned).length} blocked · ${users.filter((u) => !u.isAiBot && !u.isHost).length} standard users`,
       icon: Users,
       accent: 'text-amber-400',
       onClick: () => onNavigate('users'),
@@ -290,34 +319,34 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
     {
       label: 'Active Verified Hosts',
       value: formatNumber(activeVerifiedHostsCount),
-      sub: `${users.filter((u) => u.isHost).length} total hosts in /users`,
+      sub: `${users.filter((u) => u.isHost).length} total hosts registered`,
       icon: BadgeCheck,
       accent: 'text-emerald-400',
       onClick: () => onNavigate('hosts'),
     },
     {
-      label: 'Online Users Now',
+      label: 'Online Users Right Now',
       value: formatNumber(onlineCount),
       sub:
         totalUsersCount > 0
-          ? `${Math.round((onlineCount / totalUsersCount) * 100)}% online right now`
-          : '0% online right now',
+          ? `${Math.round((onlineCount / totalUsersCount) * 100)}% active in the app now`
+          : '0% active right now',
       icon: Wifi,
       accent: 'text-emerald-400',
       onClick: () => onNavigate('users'),
     },
     {
-      label: 'Active AI Chatbots',
+      label: 'Active AI Companions',
       value: formatNumber(activeAiChatbotsCount),
-      sub: `${aiPersonas.length} personas in /aiPersonas`,
+      sub: `${aiPersonas.length} total AI companion profiles`,
       icon: Bot,
       accent: 'text-purple-400',
       onClick: () => onNavigate('aiChatbots'),
     },
     {
-      label: 'Pending Approvals',
+      label: 'Pending Approvals Today',
       value: formatNumber(totalPendingApprovals),
-      sub: `${pendingOnboardingCount} onboarding · ${pendingTierUpgradesCount} upgrades · ${pendingWithdrawalsCount} payouts`,
+      sub: `${pendingOnboardingCount} new hosts · ${pendingTierUpgradesCount} upgrades · ${pendingWithdrawalsCount} payouts`,
       icon: ClipboardCheck,
       accent: totalPendingApprovals > 0 ? 'text-amber-400' : 'text-zinc-400',
       onClick: () => onNavigate('hosts'),
@@ -330,10 +359,10 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Live Executive Dashboard
+            Daily Business Overview
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            100% real-time metrics computed directly from HoneyBee Firebase Realtime Database.
+            See live users, today&apos;s pending host approvals, coin sales, and host payout balances at a glance. Every change updates immediately in the HoneyBee Android app.
           </p>
         </div>
 
@@ -348,7 +377,7 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
             }`}
           >
             <Power className="h-3.5 w-3.5" />
-            {appConfig.maintenanceMode ? 'Maintenance: ON' : 'Maintenance: OFF'}
+            {appConfig.maintenanceMode ? 'Maintenance Mode: ON' : 'Maintenance Mode: OFF'}
           </button>
           <button
             type="button"
@@ -356,7 +385,7 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
             className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition-colors whitespace-nowrap"
           >
             <Bell className="h-3.5 w-3.5" />
-            Send Broadcast Push
+            Send App Announcement
           </button>
         </div>
       </div>
@@ -396,16 +425,21 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5">
           <div className="flex items-center gap-2">
             <Crown className="h-4 w-4 text-amber-400" />
-            <h3 className="font-display text-sm font-semibold text-zinc-100">
-              Pending Approvals Queue
-            </h3>
+            <div>
+              <h3 className="font-display text-sm font-semibold text-zinc-100">
+                Action Required: Pending Approvals Queue
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Click any box below to review and approve pending requests from hosts.
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={() => onNavigate('hosts')}
             className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 hover:text-amber-300"
           >
-            Open Host &amp; Payouts Queue
+            Open Host Approvals &amp; Payouts
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -417,8 +451,8 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
             className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#09090B] px-4 py-3 text-left hover:border-amber-500/40 transition-colors"
           >
             <div>
-              <p className="text-xs text-zinc-400">Pending Host Onboarding (₹590)</p>
-              <p className="mt-0.5 text-[11px] text-zinc-500">Review UTR &amp; payment screenshot</p>
+              <p className="text-xs font-medium text-zinc-300">New Host Registrations (₹590)</p>
+              <p className="mt-0.5 text-[11px] text-zinc-500">Verify payment screenshot &amp; approve host</p>
             </div>
             <span className="font-mono text-xl font-bold text-amber-400 tabular-nums">
               {formatNumber(pendingOnboardingCount)}
@@ -431,8 +465,8 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
             className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#09090B] px-4 py-3 text-left hover:border-amber-500/40 transition-colors"
           >
             <div>
-              <p className="text-xs text-zinc-400">Pending Tier Upgrades</p>
-              <p className="mt-0.5 text-[11px] text-zinc-500">₹5K Pro / ₹10K Elite / ₹50K Master</p>
+              <p className="text-xs font-medium text-zinc-300">Host Membership Upgrades</p>
+              <p className="mt-0.5 text-[11px] text-zinc-500">₹5K Pro / ₹10K Elite / ₹50K Master requests</p>
             </div>
             <span className="font-mono text-xl font-bold text-purple-400 tabular-nums">
               {formatNumber(pendingTierUpgradesCount)}
@@ -445,8 +479,8 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
             className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#09090B] px-4 py-3 text-left hover:border-amber-500/40 transition-colors"
           >
             <div>
-              <p className="text-xs text-zinc-400">Pending Host Withdrawals</p>
-              <p className="mt-0.5 text-[11px] text-zinc-500">Awaiting UPI/Bank UTR payout</p>
+              <p className="text-xs font-medium text-zinc-300">Host Withdrawal Requests</p>
+              <p className="mt-0.5 text-[11px] text-zinc-500">Awaiting UPI or Bank transfer approval</p>
             </div>
             <span className="font-mono text-xl font-bold text-emerald-400 tabular-nums">
               {formatNumber(pendingWithdrawalsCount)}
@@ -462,12 +496,11 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
             <TrendingUp className="h-4 w-4 text-emerald-400" />
             <div>
               <h3 className="font-display text-sm font-semibold text-zinc-100">
-                Today&apos;s Financial &amp; Coin Economy Summary
+                Income, Payouts &amp; Coin Economy Summary
               </h3>
               <p className="text-xs text-zinc-500">
-                Live calculations at ₹1 = {financialMetrics.coinsPerInr} coins ·{' '}
-                {financialMetrics.hostPayoutPct}% Host Payout · {financialMetrics.netMarginPct}% Net
-                Platform Margin
+                Current Rate: ₹1 = {financialMetrics.coinsPerInr} coins ·{' '}
+                {financialMetrics.hostPayoutPct}% Host Payout Share · {financialMetrics.netMarginPct}% Platform Profit Share
               </p>
             </div>
           </div>
@@ -476,7 +509,7 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
             onClick={() => onNavigate('monetization')}
             className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 hover:text-amber-300"
           >
-            Configure Economy
+            Edit Coin &amp; Payout Rates
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -492,14 +525,14 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
               {formatNumber(financialMetrics.effectiveSpentCoins)}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
-              Today: +{formatNumber(financialMetrics.todayCoinsPurchased)} / -
-              {formatNumber(financialMetrics.todayCoinsSpent)}
+              Today: +{formatNumber(financialMetrics.todayCoinsPurchased)} bought / -
+              {formatNumber(financialMetrics.todayCoinsSpent)} spent
             </p>
           </div>
 
           <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-3.5">
             <div className="flex items-center justify-between text-xs text-zinc-400">
-              <span>Host Payout Liability ({financialMetrics.hostPayoutPct}%)</span>
+              <span>Total Host Income Due ({financialMetrics.hostPayoutPct}%)</span>
               <Wallet className="h-3.5 w-3.5 text-rose-400" />
             </div>
             <p className="mt-1.5 font-mono text-base font-bold text-rose-400 tabular-nums">
@@ -510,13 +543,13 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
               {((1000 / financialMetrics.coinsPerInr) * (financialMetrics.hostPayoutPct / 100)).toFixed(
                 0
               )}{' '}
-              to Host
+              host payout
             </p>
           </div>
 
           <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-3.5">
             <div className="flex items-center justify-between text-xs text-zinc-400">
-              <span>AI Avatar Offline Coins</span>
+              <span>AI Offline Reply Earnings</span>
               <Bot className="h-3.5 w-3.5 text-purple-400" />
             </div>
             <p className="mt-1.5 font-mono text-base font-bold text-purple-300 tabular-nums">
@@ -529,27 +562,27 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
 
           <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-3.5">
             <div className="flex items-center justify-between text-xs text-zinc-400">
-              <span>Referral Commissions</span>
+              <span>Direct &amp; Level Referral Income</span>
               <Crown className="h-3.5 w-3.5 text-amber-400" />
             </div>
             <p className="mt-1.5 font-mono text-base font-bold text-amber-400 tabular-nums">
               ₹{formatNumber(financialMetrics.referralCommissionsInr)}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500">
-              From /referralEarnings &amp; host bonuses
+              Total referral &amp; team bonuses earned
             </p>
           </div>
 
           <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-3.5">
             <div className="flex items-center justify-between text-xs text-zinc-400">
-              <span>Est. Net Platform Margin ({financialMetrics.netMarginPct}%)</span>
+              <span>Est. Platform Profit ({financialMetrics.netMarginPct}%)</span>
               <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
             </div>
             <p className="mt-1.5 font-mono text-base font-bold text-emerald-400 tabular-nums">
               ₹{formatNumber(financialMetrics.estimatedNetMarginInr)}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500">
-              After {financialMetrics.hostPayoutPct}% host payout share
+              Net margin after {financialMetrics.hostPayoutPct}% host share
             </p>
           </div>
         </div>
@@ -562,10 +595,10 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="font-display text-sm font-semibold text-zinc-100">
-                User Signups &amp; Activity Trend
+                Daily User Signups &amp; Activity
               </h3>
               <p className="mt-0.5 text-xs text-zinc-500">
-                Daily registrations &amp; activity timestamps from /users
+                New user registrations and active logins over the last 14 days
               </p>
             </div>
             <span className="font-mono text-xs text-zinc-500 tabular-nums">
@@ -575,9 +608,9 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
 
           {signupTrend.length === 0 ? (
             <div className="flex h-60 flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.08] text-center px-4">
-              <p className="text-sm font-medium text-zinc-300">No dated user records yet</p>
+              <p className="text-sm font-medium text-zinc-300">No dated user activity yet</p>
               <p className="mt-1 text-xs text-zinc-500">
-                Activity chart populates automatically as users with timestamps appear in /users.
+                Daily signup trends appear here automatically as users register in the app.
               </p>
             </div>
           ) : (
@@ -631,24 +664,24 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="font-display text-sm font-semibold text-zinc-100">
-                Wallet Coins Credit vs Debit
+                Daily Coins Added vs Coins Spent
               </h3>
               <p className="mt-0.5 text-xs text-zinc-500">
-                Live coin volume breakdown from /transactions
+                Daily comparison of coins recharged/rewarded vs coins spent on chats &amp; calls
               </p>
             </div>
             <div className="flex items-center gap-3 text-xs text-zinc-400">
-              <span className="text-emerald-400">Credits</span>
+              <span className="text-emerald-400">Coins Added</span>
               <span aria-hidden="true">·</span>
-              <span className="text-rose-400">Debits</span>
+              <span className="text-rose-400">Coins Spent</span>
             </div>
           </div>
 
           {coinFlowData.length === 0 ? (
             <div className="flex h-60 flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.08] text-center px-4">
-              <p className="text-sm font-medium text-zinc-300">No wallet transactions recorded</p>
+              <p className="text-sm font-medium text-zinc-300">No coin transactions recorded yet</p>
               <p className="mt-1 text-xs text-zinc-500">
-                Credit and debit coin volume appears here as /transactions receives live entries.
+                Daily coin additions and spending will appear here automatically.
               </p>
             </div>
           ) : (
@@ -676,8 +709,8 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
                     }}
                     labelStyle={{ color: '#E4E4E7' }}
                   />
-                  <Bar dataKey="credits" name="Credits" fill="#10B981" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="debits" name="Debits" fill="#F43F5E" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="credits" name="Coins Added" fill="#10B981" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="debits" name="Coins Spent" fill="#F43F5E" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -698,14 +731,14 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
               onClick={() => onNavigate('users')}
               className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 hover:text-amber-300"
             >
-              View all
+              View all users
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
           {recentUsers.length === 0 ? (
             <div className="px-5 py-12 text-center text-sm text-zinc-500">
-              No users found under <span className="font-mono text-zinc-400">/users</span> yet.
+              No registered users found yet.
             </div>
           ) : (
             <div className="divide-y divide-white/[0.06]">
@@ -734,7 +767,7 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
                       {formatNumber(user.coins)} coins
                     </p>
                     {user.isBanned && (
-                      <p className="text-[11px] font-medium text-rose-400">Banned</p>
+                      <p className="text-[11px] font-medium text-rose-400">Blocked</p>
                     )}
                   </div>
                 </button>
@@ -747,22 +780,21 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
         <section className="rounded-2xl border border-white/[0.08] bg-[#121216]">
           <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
             <h3 className="font-display text-sm font-semibold text-zinc-100">
-              Latest Transactions
+              Recent Wallet Activity
             </h3>
             <button
               type="button"
               onClick={() => onNavigate('transactions')}
               className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 hover:text-amber-300"
             >
-              Open ledger
+              Open full history
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
           {latestTransactions.length === 0 ? (
             <div className="px-5 py-12 text-center text-sm text-zinc-500">
-              No records found under <span className="font-mono text-zinc-400">/transactions</span>{' '}
-              yet.
+              No wallet transactions recorded yet.
             </div>
           ) : (
             <div className="divide-y divide-white/[0.06]">
@@ -790,9 +822,9 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
                         }`}
                       >
                         {tx.isDebit ? '-' : '+'}
-                        {formatNumber(tx.amount)}
+                        {formatNumber(tx.amount)} coins
                       </p>
-                      <p className="text-[11px] text-zinc-500">{tx.ledgerType}</p>
+                      <p className="text-[11px] text-zinc-500">{formatLedgerLabel(tx.ledgerType)}</p>
                     </div>
                   </div>
                 );
@@ -805,14 +837,14 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
       <ConfirmModal
         open={confirmMaintenance}
         title={
-          appConfig.maintenanceMode ? 'Disable Maintenance Mode?' : 'Enable Maintenance Mode?'
+          appConfig.maintenanceMode ? 'Turn OFF Maintenance Mode?' : 'Turn ON Maintenance Mode?'
         }
         description={
           appConfig.maintenanceMode
-            ? 'Users will immediately regain normal access to the HoneyBee Android application.'
-            : 'Users opening HoneyBee will see the maintenance notice configured in App Controls.'
+            ? 'Are you sure? Users will immediately regain normal access to the HoneyBee Android app.'
+            : 'Are you sure? Users opening HoneyBee will see the maintenance notice configured in App Settings.'
         }
-        confirmLabel={appConfig.maintenanceMode ? 'Disable Maintenance' : 'Enable Maintenance'}
+        confirmLabel={appConfig.maintenanceMode ? 'Turn Off Maintenance' : 'Turn On Maintenance'}
         tone={appConfig.maintenanceMode ? 'amber' : 'danger'}
         busy={togglingMaint}
         onConfirm={() => void handleToggleMaintenance()}

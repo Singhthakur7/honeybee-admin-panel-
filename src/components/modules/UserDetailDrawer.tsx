@@ -438,39 +438,77 @@ export function UserDetailDrawer({
               </div>
             </div>
 
-            {/* Live Financial Balances Grid */}
-            <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 border-b border-white/[0.06] pb-5">
-              <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
-                <p className="text-[11px] text-zinc-500">Coins Balance</p>
-                <p className="mt-1 font-mono text-sm font-bold text-amber-400 tabular-nums">
-                  {formatNumber(user.coins)}
+            {/* Live Financial & Income Breakdown Grid */}
+            <section className="space-y-2.5 border-b border-white/[0.06] pb-5">
+              <div>
+                <h4 className="font-display text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  Income &amp; Wallet Summary
+                </h4>
+                <p className="text-[11px] text-zinc-500">
+                  Complete breakdown of this person&apos;s coin balance, direct host earnings, referral income, and daily salary balance.
                 </p>
               </div>
-              <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
-                <p className="text-[11px] text-zinc-500">Host Earned Coins</p>
-                <p className="mt-1 font-mono text-sm font-bold text-emerald-400 tabular-nums">
-                  {formatNumber(user.hostEarnedCoins)}
-                </p>
-              </div>
-              <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
-                <p className="text-[11px] text-zinc-500">Host Lifetime Coins</p>
-                <p className="mt-1 font-mono text-sm font-bold text-zinc-200 tabular-nums">
-                  {formatNumber(user.hostTotalEarnedCoins)}
-                </p>
-              </div>
-              <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
-                <p className="text-[11px] text-zinc-500">Referral Earned</p>
-                <p className="mt-1 font-mono text-sm font-bold text-emerald-400 tabular-nums">
-                  ₹{formatNumber(user.referralEarnedInr)}
-                </p>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
+                  <p className="text-[11px] text-zinc-400">Coin Wallet Balance</p>
+                  <p className="mt-1 font-mono text-sm font-bold text-amber-400 tabular-nums">
+                    {formatNumber(user.coins)} Coins
+                  </p>
+                </div>
+                <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
+                  <p className="text-[11px] text-zinc-400">Direct Host Income</p>
+                  <p className="mt-1 font-mono text-sm font-bold text-emerald-400 tabular-nums">
+                    {formatNumber(user.hostEarnedCoins)} Coins
+                  </p>
+                  {user.hostWalletInr > 0 && (
+                    <p className="text-[10px] font-mono text-emerald-300">
+                      Wallet: ₹{formatNumber(user.hostWalletInr)}
+                    </p>
+                  )}
+                </div>
+                <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
+                  <p className="text-[11px] text-zinc-400">Level &amp; Referral Income</p>
+                  <p className="mt-1 font-mono text-sm font-bold text-emerald-400 tabular-nums">
+                    ₹{formatNumber(user.referralEarnedInr)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
+                  <p className="text-[11px] text-zinc-400">Total Lifetime Host Coins</p>
+                  <p className="mt-1 font-mono text-sm font-bold text-zinc-200 tabular-nums">
+                    {formatNumber(user.hostTotalEarnedCoins)} Coins
+                  </p>
+                </div>
+                <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
+                  <p className="text-[11px] text-zinc-400">Daily Duty Salary Balance</p>
+                  <p
+                    className={`mt-1 font-mono text-sm font-bold tabular-nums ${
+                      user.salaryBalanceInr < 0 ? 'text-rose-400' : 'text-emerald-300'
+                    }`}
+                  >
+                    {user.salaryBalanceInr < 0
+                      ? `-₹${formatNumber(Math.abs(user.salaryBalanceInr))}`
+                      : `₹${formatNumber(user.salaryBalanceInr)}`}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
+                  <p className="text-[11px] text-zinc-400">Today&apos;s Active Duty</p>
+                  <p className="mt-1 font-mono text-sm font-bold text-amber-300 tabular-nums">
+                    {user.todayActiveMinutes || 0} mins (L{user.salaryLevel || 1})
+                  </p>
+                </div>
               </div>
             </section>
 
             {/* Quick Host & AI Avatar Controls */}
             <section className="space-y-2.5 border-b border-white/[0.06] pb-5">
-              <h4 className="font-display text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                Quick Host &amp; AI Avatar Controls
-              </h4>
+              <div>
+                <h4 className="font-display text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  Quick Host &amp; AI Privileges
+                </h4>
+                <p className="text-[11px] text-zinc-500">
+                  One-click switches to turn this account into a Host, grant the Verified Green Tick badge, or enable automatic AI replies when offline.
+                </p>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -479,7 +517,12 @@ export function UserDetailDrawer({
                       isHost: !user.isHost,
                       role: !user.isHost ? 'host' : 'user',
                     }).then(() =>
-                      toast('success', `isHost set to ${!user.isHost} for ${user.name}`)
+                      toast(
+                        'success',
+                        !user.isHost
+                          ? `${user.name} is now a Host`
+                          : `Host privileges turned off for ${user.name}`
+                      )
                     )
                   }
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
@@ -489,7 +532,7 @@ export function UserDetailDrawer({
                   }`}
                 >
                   <Crown className="h-3.5 w-3.5" />
-                  {user.isHost ? 'Host: ON' : 'Host: OFF'}
+                  {user.isHost ? 'Host Account: ON' : 'Host Account: OFF'}
                 </button>
 
                 <button
@@ -501,7 +544,7 @@ export function UserDetailDrawer({
                     }).then(() =>
                       toast(
                         'success',
-                        `Green Tick (isVerifiedHost) ${!user.isVerifiedHost ? 'enabled' : 'disabled'}`
+                        `Verified Green Tick ${!user.isVerifiedHost ? 'enabled' : 'removed'} for ${user.name}`
                       )
                     )
                   }
@@ -512,7 +555,7 @@ export function UserDetailDrawer({
                   }`}
                 >
                   <BadgeCheck className="h-3.5 w-3.5" />
-                  {user.isVerifiedHost ? 'Green Tick: ON' : 'Green Tick: OFF'}
+                  {user.isVerifiedHost ? 'Green Tick Badge: ON' : 'Green Tick Badge: OFF'}
                 </button>
 
                 <button
@@ -523,7 +566,10 @@ export function UserDetailDrawer({
                       aiAvatarMode: nextMode,
                       aiAvatarEnabled: nextMode === 'auto',
                     }).then(() =>
-                      toast('info', `aiAvatarMode switched to "${nextMode}"`)
+                      toast(
+                        'info',
+                        `Offline AI Auto-Reply switched to ${nextMode.toUpperCase()} for ${user.name}`
+                      )
                     );
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
@@ -533,7 +579,7 @@ export function UserDetailDrawer({
                   }`}
                 >
                   <Bot className="h-3.5 w-3.5" />
-                  AI Avatar: {user.aiAvatarMode.toUpperCase()}
+                  Offline AI Auto-Reply: {user.aiAvatarMode === 'auto' ? 'AUTO ON' : 'MANUAL'}
                 </button>
 
                 {(user.isAiBot || isAiBot) && (
@@ -568,9 +614,14 @@ export function UserDetailDrawer({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Coins className="h-4 w-4 text-amber-400" />
-                  <h4 className="font-display text-sm font-semibold text-zinc-100">
-                    Wallet Coins Balance
-                  </h4>
+                  <div>
+                    <h4 className="font-display text-sm font-semibold text-zinc-100">
+                      Add or Deduct Coins Instantly
+                    </h4>
+                    <p className="text-[11px] text-zinc-500">
+                      Updates this user&apos;s coin wallet immediately in the app and logs the reason in Wallet History.
+                    </p>
+                  </div>
                 </div>
                 <span className="font-mono text-lg font-semibold text-amber-400 tabular-nums">
                   {formatNumber(user.coins)} coins
@@ -583,14 +634,14 @@ export function UserDetailDrawer({
                   step={1}
                   value={coinAmount}
                   onChange={(e) => setCoinAmount(e.target.value)}
-                  placeholder="Amount (e.g. 100)"
+                  placeholder="Coin amount (e.g. 100)"
                   className="rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none tabular-nums"
                 />
                 <input
                   type="text"
                   value={coinReason}
                   onChange={(e) => setCoinReason(e.target.value)}
-                  placeholder="Reason (logged in /transactions)"
+                  placeholder="Note / reason (e.g. bonus or refund)"
                   className="rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
                 />
               </div>

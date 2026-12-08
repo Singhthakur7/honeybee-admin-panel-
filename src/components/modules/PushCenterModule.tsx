@@ -193,11 +193,11 @@ export function PushCenterModule() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            OneSignal Push Notification Center
+            Push Notifications &amp; App Alerts
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Compose broadcast or targeted 1-on-1 push notifications via OneSignal. All dispatch
-            attempts are logged to <span className="font-mono text-zinc-300">/adminNotifications</span>.
+            Send instant push notification alerts to all HoneyBee app users at once or to a single
+            specific user, with optional promotional banner images.
           </p>
         </div>
 

@@ -103,12 +103,11 @@ export function ChatsModule({
     <div className="space-y-5">
       <div>
         <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-          Chats &amp; Media Moderation
+          Chat Conversations &amp; Photo Moderation
         </h2>
         <p className="mt-1 text-sm text-zinc-400">
-          Inspect live conversations across <span className="font-mono text-zinc-300">/chats</span>{' '}
-          and <span className="font-mono text-zinc-300">/userChats</span>, review Cloudinary photos,
-          and remove inappropriate content.
+          Review live user and host chat conversations, inspect shared photos, and delete any
+          inappropriate messages or conversations.
         </p>
       </div>
 

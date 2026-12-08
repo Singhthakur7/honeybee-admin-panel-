@@ -34,6 +34,12 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   count?: number;
+  attentionCount?: number;
+}
+
+interface NavGroup {
+  groupLabel: string;
+  items: NavItem[];
 }
 
 interface AdminShellProps {
@@ -43,21 +49,21 @@ interface AdminShellProps {
 }
 
 const MODULE_TITLES: Record<ModuleKey, string> = {
-  overview: 'Executive Dashboard',
-  users: 'Users, Hosts & Ratings',
-  categories: 'Dynamic Categories',
-  monetization: 'Monetization & Economy',
-  giftsStore: 'Gifts & Virtual Store',
-  aiChatbots: 'AI Chatbots & Anshika Voice',
-  hosts: 'Hosts & 7-Level Hive Network',
-  chats: 'Chats & Media Moderation',
-  likes: 'Likes & Matches',
-  transactions: 'Wallet & Transactions Ledger',
-  calls: 'Calls Monitor & History',
-  media: 'In-App Promo Ads & Media',
-  push: 'Push Notifications',
-  dbExplorer: 'Live DB Explorer',
-  settings: 'App Controls & Settings',
+  overview: 'Daily Business Overview',
+  users: 'Users, Hosts & Profile Directory',
+  categories: 'Room & Mood Categories',
+  monetization: 'Coin Pricing, Recharge Packs & WhatsApp Agency',
+  giftsStore: 'Chat Gifts & Virtual Store',
+  aiChatbots: 'AI Companions & Voice Assistants',
+  hosts: 'Hosts, Approvals, Income & Withdrawals',
+  chats: 'Live Chats & Photo Moderation',
+  likes: 'Likes & Mutual Matches',
+  transactions: 'Wallet History & Manual Coin Adjustments',
+  calls: 'Voice & Video Call History',
+  media: 'In-App Promo Banners & Media Gallery',
+  push: 'Send App Push Notifications',
+  dbExplorer: 'Database Backup & Technical Inspector',
+  settings: 'App Settings, Theme & Rules',
 };
 
 const THEME_STORAGE_KEY = 'honeybee_admin_theme';
@@ -75,6 +81,8 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
     appConfig,
     aiPersonas,
     hostApplications,
+    hostWithdrawals,
+    rechargeRequests,
   } = useFirebaseData();
 
   const [collapsed, setCollapsed] = useState(false);
@@ -105,50 +113,92 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
   }, [adminTheme]);
 
   const pendingHostAppsCount = hostApplications.filter((a) => a.status === 'pending').length;
+  const pendingWithdrawalsCount = hostWithdrawals.filter((w) => w.status === 'pending').length;
+  const pendingRechargesCount = rechargeRequests.filter((r) => r.status === 'pending').length;
+  const totalHostAttentionCount = pendingHostAppsCount + pendingWithdrawalsCount;
+  const totalAttentionToday = totalHostAttentionCount + pendingRechargesCount;
+
   const activeBotsCount =
     aiPersonas.length > 0 ? aiPersonas.length : users.filter((u) => u.isAiBot).length;
 
-  const navItems: NavItem[] = [
-    { key: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { key: 'users', label: 'Users & Ratings', icon: Users, count: users.length },
+  const navGroups: NavGroup[] = [
     {
-      key: 'aiChatbots',
-      label: 'AI Chatbots & Anshika',
-      icon: Bot,
-      count: activeBotsCount,
+      groupLabel: 'Overview',
+      items: [
+        {
+          key: 'overview',
+          label: 'Daily Dashboard',
+          icon: LayoutDashboard,
+          attentionCount: totalAttentionToday > 0 ? totalAttentionToday : undefined,
+        },
+      ],
     },
     {
-      key: 'hosts',
-      label: 'Hosts & Hive Network',
-      icon: Crown,
-      count: pendingHostAppsCount > 0 ? pendingHostAppsCount : users.filter((u) => u.isHost).length,
+      groupLabel: 'People (Hosts, Users & AI)',
+      items: [
+        {
+          key: 'hosts',
+          label: 'Hosts, Approvals & Payouts',
+          icon: Crown,
+          count: users.filter((u) => u.isHost || u.isVerifiedHost).length,
+          attentionCount: totalHostAttentionCount > 0 ? totalHostAttentionCount : undefined,
+        },
+        {
+          key: 'users',
+          label: 'Users & Profiles',
+          icon: Users,
+          count: users.length,
+        },
+        {
+          key: 'aiChatbots',
+          label: 'AI Companions & Voice',
+          icon: Bot,
+          count: activeBotsCount,
+        },
+      ],
     },
     {
-      key: 'monetization',
-      label: 'Monetization & Economy',
-      icon: TrendingUp,
-      count: appConfig.coinPacks.length,
+      groupLabel: 'Money (Coins, Packs & Ledger)',
+      items: [
+        {
+          key: 'monetization',
+          label: 'Coin Pricing & Recharges',
+          icon: TrendingUp,
+          count: appConfig.coinPacks.length,
+          attentionCount: pendingRechargesCount > 0 ? pendingRechargesCount : undefined,
+        },
+        {
+          key: 'transactions',
+          label: 'Wallet & Coin History',
+          icon: Coins,
+          count: transactions.length,
+        },
+        {
+          key: 'giftsStore',
+          label: 'Gifts & Profile Store',
+          icon: Gift,
+          count: appConfig.gifts.length + appConfig.storeItems.length,
+        },
+      ],
     },
     {
-      key: 'giftsStore',
-      label: 'Gifts & Virtual Store',
-      icon: Gift,
-      count: appConfig.gifts.length + appConfig.storeItems.length,
+      groupLabel: 'Activity & Moderation',
+      items: [
+        { key: 'chats', label: 'Live Chats & Photos', icon: MessageSquare, count: chats.length },
+        { key: 'calls', label: 'Voice & Video Calls', icon: PhoneCall, count: calls.length },
+        { key: 'likes', label: 'Likes & Matches', icon: Heart, count: likes.length },
+      ],
     },
     {
-      key: 'categories',
-      label: 'Categories',
-      icon: Tags,
-      count: appConfig.categories.length,
+      groupLabel: 'App Controls & Settings',
+      items: [
+        { key: 'push', label: 'Send App Notifications', icon: Bell },
+        { key: 'media', label: 'Promo Banners & Ads', icon: ImageIcon, count: appConfig.banners.length },
+        { key: 'categories', label: 'Room Categories', icon: Tags, count: appConfig.categories.length },
+        { key: 'settings', label: 'App Settings & Rules', icon: Settings },
+        { key: 'dbExplorer', label: 'Database Inspector', icon: Database },
+      ],
     },
-    { key: 'media', label: 'Promo Ads & Media', icon: ImageIcon, count: appConfig.banners.length },
-    { key: 'transactions', label: 'Transactions Ledger', icon: Coins, count: transactions.length },
-    { key: 'chats', label: 'Chats & Media', icon: MessageSquare, count: chats.length },
-    { key: 'likes', label: 'Likes & Matches', icon: Heart, count: likes.length },
-    { key: 'calls', label: 'Calls Monitor', icon: PhoneCall, count: calls.length },
-    { key: 'push', label: 'Push Center', icon: Bell },
-    { key: 'dbExplorer', label: 'Live DB Explorer', icon: Database },
-    { key: 'settings', label: 'App Settings', icon: Settings },
   ];
 
   const handleNavClick = (key: ModuleKey) => {
@@ -157,42 +207,78 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
   };
 
   const renderNavList = (isCollapsed: boolean) => (
-    <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Main navigation">
-      {navItems.map((item) => {
-        const Icon = item.icon;
-        const active = activeModule === item.key;
-        return (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => handleNavClick(item.key)}
-            title={isCollapsed ? item.label : undefined}
-            className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
-              active
-                ? 'bg-amber-500/12 text-amber-400'
-                : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
-            } ${isCollapsed ? 'justify-center px-2' : 'justify-between'}`}
-          >
-            <span className="flex items-center gap-3 min-w-0">
-              <Icon
-                className={`h-4 w-4 shrink-0 ${
-                  active ? 'text-amber-400' : 'text-zinc-500 group-hover:text-zinc-300'
-                }`}
-              />
-              {!isCollapsed && <span className="truncate">{item.label}</span>}
-            </span>
-            {!isCollapsed && typeof item.count === 'number' && (
-              <span
-                className={`font-mono text-xs tabular-nums ${
-                  active ? 'text-amber-300' : 'text-zinc-500'
-                }`}
+    <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4" aria-label="Main navigation">
+      {navGroups.map((group) => (
+        <div key={group.groupLabel} className="space-y-1">
+          {!isCollapsed && (
+            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              {group.groupLabel}
+            </p>
+          )}
+          {group.items.map((item) => {
+            const Icon = item.icon;
+            const active = activeModule === item.key;
+            const hasAttention = typeof item.attentionCount === 'number' && item.attentionCount > 0;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => handleNavClick(item.key)}
+                title={
+                  isCollapsed
+                    ? hasAttention
+                      ? `${item.label} (${item.attentionCount} pending)`
+                      : item.label
+                    : undefined
+                }
+                className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-amber-500/12 text-amber-400'
+                    : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
+                } ${isCollapsed ? 'justify-center px-2' : 'justify-between'}`}
               >
-                {item.count}
-              </span>
-            )}
-          </button>
-        );
-      })}
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${
+                      active
+                        ? 'text-amber-400'
+                        : hasAttention
+                          ? 'text-amber-400'
+                          : 'text-zinc-500 group-hover:text-zinc-300'
+                    }`}
+                  />
+                  {!isCollapsed && <span className="truncate">{item.label}</span>}
+                </span>
+                {!isCollapsed && (
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {hasAttention ? (
+                      <span
+                        title={`${item.attentionCount} pending approval(s)`}
+                        className="rounded-full bg-amber-500 px-2 py-0.5 font-mono text-[11px] font-bold text-zinc-950 tabular-nums"
+                      >
+                        {item.attentionCount} new
+                      </span>
+                    ) : (
+                      typeof item.count === 'number' && (
+                        <span
+                          className={`font-mono text-xs tabular-nums ${
+                            active ? 'text-amber-300' : 'text-zinc-500'
+                          }`}
+                        >
+                          {item.count}
+                        </span>
+                      )
+                    )}
+                  </span>
+                )}
+                {isCollapsed && hasAttention && (
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-400" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      ))}
     </nav>
   );
 
@@ -348,7 +434,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
           <div className="flex items-center gap-3 shrink-0">
             <div
               className="flex items-center gap-2 text-xs whitespace-nowrap"
-              title="Real-time connection state from Firebase .info/connected"
+              title="Real-time connection status with the HoneyBee Android App"
             >
               <span
                 className={`h-2 w-2 rounded-full ${
@@ -360,7 +446,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
                   connected ? 'text-emerald-400 font-medium' : 'text-amber-400'
                 }`}
               >
-                {connected ? 'Connected to Firebase' : 'Connecting...'}
+                {connected ? 'Live App Sync Active' : 'Connecting to App...'}
               </span>
             </div>
 
@@ -408,7 +494,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
                   <AlertOctagon className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-rose-100">
-                      Firebase Realtime Database Diagnostic Error
+                      Database Connection Alert
                     </p>
                     <p className="mt-0.5 text-xs text-rose-200/90 leading-relaxed break-words">
                       {dbError}
@@ -420,7 +506,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
                   onClick={() => onSelectModule('dbExplorer')}
                   className="shrink-0 self-start rounded-xl border border-rose-400/35 bg-rose-500/15 px-3.5 py-2 text-xs font-semibold text-rose-100 hover:bg-rose-500/25 transition-colors sm:self-center whitespace-nowrap"
                 >
-                  Open Live DB Explorer
+                  Open Database Inspector
                 </button>
               </div>
             )}

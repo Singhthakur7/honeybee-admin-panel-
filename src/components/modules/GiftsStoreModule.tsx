@@ -266,11 +266,11 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Gifts &amp; Virtual Store
+            Virtual Gifts &amp; Profile Store Items
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Manage in-chat virtual gifts (<span className="font-mono text-zinc-300">/appConfig/gifts</span>)
-            and profile store accessories (<span className="font-mono text-zinc-300">/appConfig/storeItems</span>).
+            Create and edit virtual gifts that users send in chat, plus profile frames, entry
+            effects, and VIP badges sold in the store. Changes appear immediately in the app.
           </p>
         </div>
 

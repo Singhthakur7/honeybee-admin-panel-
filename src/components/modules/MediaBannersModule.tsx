@@ -180,13 +180,11 @@ export function MediaBannersModule({
     <div className="space-y-8">
       <div>
         <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-          In-App Promo Ads &amp; Cloudinary Media
+          Promo Banners &amp; Uploaded Photos
         </h2>
         <p className="mt-1 text-sm text-zinc-400">
-          Manage promotional ad banners synced live with{' '}
-          <span className="font-mono text-zinc-300">/appConfig/ads</span> &amp;{' '}
-          <span className="font-mono text-zinc-300">/appConfig/banners</span> and inspect all
-          Cloudinary imagery across user avatars and chat uploads.
+          Upload and reorder promotional banner ads shown inside the app, and review profile photos
+          and chat images uploaded by users.
         </p>
       </div>
 

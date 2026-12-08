@@ -262,11 +262,12 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            App Controls &amp; Global Settings
+            App Settings, Theme &amp; Voice Receptionist
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Configure HoneyBee AI Companion settings, live economy rates, version gates, and
-            maintenance controls in <span className="font-mono text-zinc-300">/appConfig</span>.
+            Control the default app theme, AI Companion and AI Voice Receptionist settings,
+            maintenance mode, welcome bonus coins, and support contact links. Changes apply
+            immediately in the user&apos;s app.
           </p>
         </div>
 
@@ -282,7 +283,7 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
           className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121216] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:text-amber-400 transition-colors self-start sm:self-auto"
         >
           <Code2 className="h-3.5 w-3.5" />
-          Edit /appConfig JSON
+          Advanced Data View
         </button>
       </div>
 
@@ -388,11 +389,11 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
             </div>
             <div>
               <h3 className="font-display text-base font-semibold text-zinc-100">
-                App Theme Control
+                App Theme Control (Light / Dark Mode)
               </h3>
               <p className="text-xs text-zinc-400">
-                Control default Android app appearance synced to{' '}
-                <span className="font-mono text-amber-400">/appConfig/theme</span>
+                Choose the default appearance of the HoneyBee Android app and whether users can
+                switch themes.
               </p>
             </div>
           </div>
@@ -495,8 +496,8 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
                 AI Companion Chatbot Control
               </h3>
               <p className="text-xs text-zinc-400">
-                Synced in real time with Firebase node{' '}
-                <span className="font-mono text-purple-300">/appConfig/aiBot</span>
+                Turn AI companion replies on or off, enable instant welcome greetings, and update
+                the AI provider key.
               </p>
             </div>
           </div>
@@ -640,8 +641,8 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
                 AI Voice Receptionist
               </h3>
               <p className="text-xs text-zinc-400">
-                Live voice concierge synced to{' '}
-                <span className="font-mono text-amber-400">/appConfig/receptionist</span>
+                Configure the live AI voice receptionist that greets users and announces current
+                offers or support details.
               </p>
             </div>
           </div>
