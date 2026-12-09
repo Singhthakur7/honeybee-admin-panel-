@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Code2, Image as ImageIcon, MessageSquare, Search, Trash2 } from 'lucide-react';
+import { Image as ImageIcon, MessageSquare, Search, Trash2 } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
 import type { NormalizedChatThread, NormalizedMessage, RawJsonTarget } from '../../types/honybee';
@@ -17,7 +17,6 @@ interface ChatsModuleProps {
 export function ChatsModule({
   initialChatId,
   onClearInitialChat,
-  onOpenRawJson,
   onPreviewImage,
 }: ChatsModuleProps) {
   const { chats, userMap, deleteMessage, deleteChatThread } = useFirebaseData();
@@ -73,7 +72,7 @@ export function ChatsModule({
     setBusy(true);
     try {
       await deleteMessage(messageToDelete.rawPath);
-      toast('success', 'Message deleted', `Removed /${messageToDelete.rawPath}`);
+      toast('success', 'Message deleted', 'Message removed from the conversation.');
       setMessageToDelete(null);
     } catch (err) {
       toast('error', 'Failed to delete message', err instanceof Error ? err.message : undefined);
@@ -192,7 +191,7 @@ export function ChatsModule({
               <MessageSquare className="h-9 w-9 text-zinc-600" />
               <p className="mt-3 text-sm font-medium text-zinc-200">Select a conversation thread</p>
               <p className="mt-1 text-xs text-zinc-500">
-                Choose a chat from the left list to inspect messages and shared Cloudinary media.
+                Choose a chat from the left list to inspect messages and shared photos.
               </p>
             </div>
           ) : (
@@ -204,25 +203,11 @@ export function ChatsModule({
                     {getThreadTitle(activeThread)}
                   </h3>
                   <p className="mt-0.5 truncate font-mono text-xs text-zinc-500">
-                    /{activeThread.rawPath} · {activeThread.messageCount} messages
+                    {activeThread.messageCount} messages
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenRawJson({
-                        title: `Chat Thread: ${activeThread.chatId}`,
-                        path: activeThread.rawPath,
-                        data: activeThread.raw,
-                      })
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-amber-400 transition-colors"
-                  >
-                    <Code2 className="h-3.5 w-3.5" />
-                    Raw JSON
-                  </button>
                   <button
                     type="button"
                     onClick={() => setThreadToDelete(activeThread)}
@@ -262,20 +247,6 @@ export function ChatsModule({
                               </span>
                             </div>
                             <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onOpenRawJson({
-                                    title: `Message: ${msg.id}`,
-                                    path: msg.rawPath,
-                                    data: msg.raw,
-                                  })
-                                }
-                                title="Inspect Message JSON"
-                                className="rounded-md p-1.5 text-zinc-500 hover:bg-white/[0.06] hover:text-amber-400"
-                              >
-                                <Code2 className="h-3.5 w-3.5" />
-                              </button>
                               <button
                                 type="button"
                                 onClick={() => setMessageToDelete(msg)}
@@ -332,7 +303,7 @@ export function ChatsModule({
       <ConfirmModal
         open={Boolean(messageToDelete)}
         title="Delete Message?"
-        description="This permanently removes the message from Firebase Realtime Database for both participants."
+        description="This permanently removes the message from the conversation for both participants."
         confirmLabel="Delete Message"
         tone="danger"
         busy={busy}
@@ -345,7 +316,7 @@ export function ChatsModule({
         title="Delete Entire Chat Thread?"
         description={
           threadToDelete
-            ? `This permanently deletes all messages in thread ${threadToDelete.chatId} and clears matching /userChats entries.`
+            ? `This permanently deletes all messages in thread ${threadToDelete.chatId} for both participants.`
             : ''
         }
         confirmLabel="Delete Thread"

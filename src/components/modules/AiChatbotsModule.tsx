@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Bot,
   CheckCircle2,
-  Code2,
   Edit3,
   Eye,
   EyeOff,
@@ -47,7 +46,7 @@ function slugifyBotId(name: string): string {
   return `bot_${base || 'companion'}_${Date.now().toString(36).slice(-4)}`;
 }
 
-export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsModuleProps) {
+export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
   const {
     appConfig,
     aiPersonas,
@@ -134,11 +133,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
     setSavingGroq(true);
     try {
       await saveGroqApiKey(groqKey);
-      toast(
-        'success',
-        'Groq API Key saved',
-        'Synced to /appConfig/groqApiKey, /appConfig/ai/groqApiKey, and /appConfig/aiBot/apiKey.'
-      );
+      toast('success', 'Groq API Key saved');
     } catch (err) {
       toast('error', 'Failed to save Groq API key', toSafeErrorMessage(err));
     } finally {
@@ -205,7 +200,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
         voiceName: anshikaVoice,
         customExtraKnowledge: anshikaKnowledge.trim(),
       });
-      toast('success', 'Anshika Voice Guide saved', 'Synced live to /appConfig/anshika.');
+      toast('success', 'Anshika Voice Guide saved');
     } catch (err) {
       toast('error', 'Failed to save Anshika config', toSafeErrorMessage(err));
     } finally {
@@ -254,7 +249,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
     try {
       const res = await uploadImageToCloudinary(file);
       setBotPhotoUrl(res.secureUrl);
-      toast('success', 'AI Companion profile photo uploaded via Cloudinary');
+      toast('success', 'AI Companion profile photo uploaded');
     } catch (err) {
       toast('error', 'Avatar upload failed', toSafeErrorMessage(err));
     } finally {
@@ -293,8 +288,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
 
       toast(
         'success',
-        editingBotId ? 'AI Chatbot updated & dual-synced' : 'AI Chatbot created & dual-synced',
-        `Synced to /aiPersonas/${id} AND /users/${id}`
+        editingBotId ? 'AI Chatbot updated' : 'AI Chatbot created'
       );
       setGalleryBotId(id);
       resetBotForm();
@@ -324,7 +318,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
         isActive: field === 'isActive' ? !bot.isActive : bot.isActive,
         isFreeAI: bot.isFreeAI,
       });
-      toast('info', `Updated ${bot.name} (${field}) in /aiPersonas & /users`);
+      toast('info', `Updated ${bot.name}`);
     } catch (err) {
       toast('error', 'Failed to toggle AI bot', toSafeErrorMessage(err));
     }
@@ -346,8 +340,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
       setGalleryCaption('');
       toast(
         'success',
-        `Uploaded ${count} photo${count > 1 ? 's' : ''} to Real Photo Pool`,
-        `Saved to /aiPersonas/${galleryBotId}/gallery`
+        `Uploaded ${count} photo${count > 1 ? 's' : ''} to Real Photo Pool`
       );
     } catch (err) {
       toast('error', 'Photo pool upload failed', toSafeErrorMessage(err));
@@ -363,11 +356,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
       await deleteAiPersona(confirmDeleteBot.id);
       if (editingBotId === confirmDeleteBot.id) resetBotForm();
       if (galleryBotId === confirmDeleteBot.id) setGalleryBotId(null);
-      toast(
-        'success',
-        'AI Chatbot removed',
-        `Deleted from /aiPersonas/${confirmDeleteBot.id} and /users/${confirmDeleteBot.id}`
-      );
+      toast('success', 'AI Chatbot removed');
       setConfirmDeleteBot(null);
     } catch (err) {
       toast('error', 'Failed to delete AI Chatbot', toSafeErrorMessage(err));
@@ -393,24 +382,6 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
             AI profile, upload photos to their gallery, and configure the Anshika Voice Guide.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={() =>
-            onOpenRawJson({
-              title: 'AI Personas (/aiPersonas)',
-              path: 'aiPersonas',
-              data: aiPersonas.reduce<Record<string, unknown>>((acc, p) => {
-                acc[p.id] = p.raw;
-                return acc;
-              }, {}),
-            })
-          }
-          className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121216] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:text-amber-400 transition-colors self-start sm:self-auto"
-        >
-          <Code2 className="h-3.5 w-3.5" />
-          Advanced Data View
-        </button>
       </div>
 
       {/* Top Row: Groq API Key Manager + Anshika Voice Guide */}
@@ -551,21 +522,6 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                   />
                 </button>
               </label>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onOpenRawJson({
-                    title: 'Anshika Voice Guide (/appConfig/anshika)',
-                    path: 'appConfig/anshika',
-                    data: appConfig.anshika,
-                  })
-                }
-                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300 hover:text-amber-400"
-              >
-                <Code2 className="h-3.5 w-3.5" />
-                JSON
-              </button>
             </div>
           </div>
 
@@ -584,7 +540,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                Voice Name (voiceName)
+                Voice Name
               </label>
               <select
                 value={anshikaVoice}
@@ -613,10 +569,10 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
             />
           </div>
 
-          {/* Live Preview of Real Firebase Rates Anshika Automatically Reads */}
+          {/* Live Preview of Real Rates Anshika Automatically Reads */}
           <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-3.5 space-y-1.5">
             <p className="text-[11px] font-semibold text-amber-400">
-              Live Firebase Rates Automatically Read by Anshika:
+              Live App Rates Automatically Read by Anshika:
             </p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-zinc-300">
               <span>₹1 = {mon.coinsPerInr} Coins</span>
@@ -658,8 +614,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                   {editingBotId ? 'Edit AI Companion Chatbot' : 'Create AI Companion Chatbot'}
                 </h3>
                 <p className="text-[11px] text-zinc-400">
-                  Auto dual-syncs to <span className="font-mono">/aiPersonas</span> &amp;{' '}
-                  <span className="font-mono">/users</span>
+                  Appears immediately in the user app&apos;s discovery feed and chat list
                 </p>
               </div>
             </div>
@@ -675,12 +630,12 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
             )}
           </div>
 
-          {/* Profile Photo Upload via Cloudinary */}
+          {/* Profile Photo Upload */}
           <div className="flex items-center gap-4 rounded-xl border border-white/[0.07] bg-[#09090B] p-3">
             <UserAvatar src={botPhotoUrl} name={botName || 'AI'} size="lg" />
             <div className="flex-1 min-w-0 space-y-1.5">
               <p className="text-xs font-medium text-zinc-200">
-                Profile Avatar (Cloudinary: dxeuzdwkz / Chating)
+                Profile Avatar
               </p>
               <input
                 ref={avatarFileRef}
@@ -767,7 +722,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
 
             <div>
               <label className="mb-1 block text-xs font-medium text-zinc-300">
-                Live Voice Call Voice (voiceName)
+                Live Voice Call Voice
               </label>
               <select
                 value={botVoice}
@@ -852,10 +807,10 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
           >
             {editingBotId ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
             {savingBot
-              ? 'Dual-Syncing to Firebase...'
+              ? 'Saving...'
               : editingBotId
-                ? 'Update & Dual-Sync AI Chatbot'
-                : 'Create & Dual-Sync AI Chatbot'}
+                ? 'Update AI Chatbot'
+                : 'Create AI Chatbot'}
           </button>
         </form>
 
@@ -873,15 +828,14 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                 </span>
               </div>
               <span className="text-xs text-zinc-400">
-                Mirrored in <span className="font-mono">/aiPersonas</span> &amp;{' '}
-                <span className="font-mono">/users</span>
+                Active in user app
               </span>
             </div>
 
             {aiPersonas.length === 0 ? (
               <div className="px-6 py-14 text-center text-sm text-zinc-400">
-                No AI Chatbots configured in <span className="font-mono">/aiPersonas</span> yet. Use
-                the form on the left to create your first dual-synced AI Companion.
+                No AI Chatbots created yet. Use the form on the left to create your first AI
+                Companion.
               </div>
             ) : (
               <div className="divide-y divide-white/[0.06]">
@@ -952,8 +906,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                                     !bot.isFreeAI
                                       ? 'Enabled Free AI (0 Coins)'
                                       : 'Switched to Standard Paid Chat'
-                                  }`,
-                                  `Dual-synced to /aiPersonas/${bot.id} & /users/${bot.id}`
+                                  }`
                                 )
                               )
                               .catch((err) =>
@@ -1048,11 +1001,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                     {selectedGalleryBot ? selectedGalleryBot.name : 'Select an AI Chatbot'})
                   </h3>
                   <p className="text-xs text-zinc-400">
-                    Photos stored at{' '}
-                    <span className="font-mono text-purple-300">
-                      /aiPersonas/{galleryBotId || '{botId}'}/gallery
-                    </span>{' '}
-                    — sent automatically when <span className="font-mono">[SEND_PHOTO]</span> triggers in chat.
+                    Gallery photos sent automatically when the AI companion shares a photo in chat.
                   </p>
                 </div>
               </div>
@@ -1102,15 +1051,15 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
                   >
                     <Upload className="h-3.5 w-3.5" />
                     {uploadingGallery
-                      ? 'Uploading to Cloudinary...'
-                      : 'Upload Real Photos (Cloudinary)'}
+                      ? 'Uploading photos...'
+                      : 'Upload Real Photos'}
                   </button>
                 </div>
 
                 {activeGalleryPhotos.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#09090B] px-4 py-8 text-center text-xs text-zinc-500">
-                    No photos uploaded to <span className="font-mono">/aiPersonas/{galleryBotId}/gallery</span>{' '}
-                    yet. Upload multiple real photos so this AI Chatbot can send them in chat.
+                    No photos uploaded to this gallery yet. Upload multiple real photos so this AI
+                    Chatbot can send them in chat.
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -1163,7 +1112,7 @@ export function AiChatbotsModule({ onOpenRawJson, onPreviewImage }: AiChatbotsMo
       <ConfirmModal
         open={Boolean(confirmDeleteBot)}
         title={`Delete AI Chatbot "${confirmDeleteBot?.name}"?`}
-        description={`This removes /aiPersonas/${confirmDeleteBot?.id} AND its mirrored profile /users/${confirmDeleteBot?.id} from Firebase Realtime Database.`}
+        description="This permanently removes the AI companion profile from the app."
         confirmLabel="Delete AI Chatbot"
         tone="danger"
         busy={deletingBot}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Code2, PhoneCall, PhoneOff, Search, Video } from 'lucide-react';
+import { PhoneCall, PhoneOff, Search, Video } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
 import type { NormalizedCall, RawJsonTarget } from '../../types/honybee';
@@ -13,7 +13,7 @@ interface CallsModuleProps {
   onOpenRawJson: (target: RawJsonTarget) => void;
 }
 
-export function CallsModule({ onOpenRawJson }: CallsModuleProps) {
+export function CallsModule(_props: CallsModuleProps) {
   const { calls, liveCallsCount, userMap, forceEndCall } = useFirebaseData();
   const { toast } = useToast();
 
@@ -49,7 +49,7 @@ export function CallsModule({ onOpenRawJson }: CallsModuleProps) {
     setBusy(true);
     try {
       await forceEndCall(callToEnd);
-      toast('success', 'Live call cleared', `Removed /${callToEnd.rawPath}`);
+      toast('success', 'Live call cleared', 'Disconnected stuck call session.');
       setCallToEnd(null);
     } catch (err) {
       toast('error', 'Failed to clear live call', err instanceof Error ? err.message : undefined);
@@ -120,7 +120,7 @@ export function CallsModule({ onOpenRawJson }: CallsModuleProps) {
             </h3>
             <p className="mt-1.5 max-w-md text-sm text-zinc-400">
               {calls.length === 0
-                ? 'Active calls in /calls, saved logs in /callLogs or /callHistory, and call messages inside /chats will appear here automatically.'
+                ? 'Active voice and video calls and saved call history will appear here automatically.'
                 : 'Try switching tabs or clearing your search query.'}
             </p>
           </div>
@@ -202,7 +202,6 @@ export function CallsModule({ onOpenRawJson }: CallsModuleProps) {
                         >
                           {call.status}
                         </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-zinc-500">/{call.source}</p>
                       </td>
 
                       <td className="px-4 py-3 font-mono text-xs text-zinc-300 tabular-nums whitespace-nowrap">
@@ -215,7 +214,7 @@ export function CallsModule({ onOpenRawJson }: CallsModuleProps) {
 
                       <td className="px-5 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
-                          {call.isLive && (
+                          {call.isLive ? (
                             <button
                               type="button"
                               onClick={() => setCallToEnd(call)}
@@ -224,21 +223,9 @@ export function CallsModule({ onOpenRawJson }: CallsModuleProps) {
                               <PhoneOff className="h-3.5 w-3.5" />
                               Force Clear Live Call
                             </button>
+                          ) : (
+                            <span className="text-xs text-zinc-500">Completed</span>
                           )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onOpenRawJson({
-                                title: `Call Record: ${call.id}`,
-                                path: call.rawPath,
-                                data: call.raw,
-                              })
-                            }
-                            aria-label="Inspect call JSON"
-                            className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-amber-400"
-                          >
-                            <Code2 className="h-3.5 w-3.5" />
-                          </button>
                         </div>
                       </td>
                     </tr>
@@ -255,7 +242,7 @@ export function CallsModule({ onOpenRawJson }: CallsModuleProps) {
         title="Force Clear Live Call?"
         description={
           callToEnd
-            ? `This removes signaling node /${callToEnd.rawPath} so stuck HoneyBee clients disconnect immediately.`
+            ? 'This ends the stuck call session immediately so both participants can make new calls.'
             : ''
         }
         confirmLabel="Force Clear Call"

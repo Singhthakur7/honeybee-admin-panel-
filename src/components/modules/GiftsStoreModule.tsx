@@ -1,6 +1,5 @@
 import React, { useRef, useState } from 'react';
 import {
-  Code2,
   Edit3,
   Gift,
   Plus,
@@ -53,7 +52,7 @@ function slugify(input: string, prefix: string): string {
   return s || `${prefix}_${Date.now().toString(36)}`;
 }
 
-export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreModuleProps) {
+export function GiftsStoreModule({ onPreviewImage }: GiftsStoreModuleProps) {
   const {
     appConfig,
     seedStarterGifts,
@@ -124,7 +123,7 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
     try {
       const res = await uploadImageToCloudinary(file);
       setGiftImageUrl(res.secureUrl);
-      toast('success', 'Gift image uploaded via Cloudinary');
+      toast('success', 'Gift image uploaded');
     } catch (err) {
       toast('error', 'Upload failed', toSafeErrorMessage(err));
     } finally {
@@ -149,7 +148,7 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
         coinPrice: Math.max(1, Math.round(Number(giftPrice) || 10)),
         isActive: giftActive,
       });
-      toast('success', editingGiftId ? 'Gift updated' : 'Gift added', `/appConfig/gifts/${id}`);
+      toast('success', editingGiftId ? 'Gift updated' : 'Gift added');
       resetGiftForm();
     } catch (err) {
       toast('error', 'Failed to save gift', toSafeErrorMessage(err));
@@ -200,7 +199,7 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
     try {
       const res = await uploadImageToCloudinary(file);
       setItemImageUrl(res.secureUrl);
-      toast('success', 'Store asset uploaded via Cloudinary');
+      toast('success', 'Store asset uploaded');
     } catch (err) {
       toast('error', 'Upload failed', toSafeErrorMessage(err));
     } finally {
@@ -227,11 +226,7 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
         forRole: itemRole,
         isActive: itemActive,
       });
-      toast(
-        'success',
-        editingItemId ? 'Store item updated' : 'Store item created',
-        `/appConfig/storeItems/${id}`
-      );
+      toast('success', editingItemId ? 'Store item updated' : 'Store item created');
       resetStoreForm();
     } catch (err) {
       toast('error', 'Failed to save store item', toSafeErrorMessage(err));
@@ -301,29 +296,6 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
               Virtual Store ({storeItems.length})
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              onOpenRawJson(
-                subTab === 'gifts'
-                  ? {
-                      title: 'Chat Gifts (/appConfig/gifts)',
-                      path: 'appConfig/gifts',
-                      data: appConfig.raw.gifts ?? {},
-                    }
-                  : {
-                      title: 'Virtual Store (/appConfig/storeItems)',
-                      path: 'appConfig/storeItems',
-                      data: appConfig.raw.storeItems ?? {},
-                    }
-              )
-            }
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121216] px-3 py-2 text-xs font-medium text-zinc-300 hover:text-amber-400"
-          >
-            <Code2 className="h-3.5 w-3.5" />
-            JSON
-          </button>
         </div>
       </div>
 
@@ -402,7 +374,7 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                Custom Gift Icon (optional Cloudinary image)
+                Custom Gift Icon (optional image)
               </label>
               <input
                 ref={giftFileRef}
@@ -440,7 +412,7 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-white/[0.14] bg-[#09090B] px-3.5 py-2.5 text-xs font-medium text-zinc-300 hover:border-amber-500/50 hover:text-amber-300"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  {uploadingGiftImg ? 'Uploading...' : 'Upload Gift Image (Cloudinary)'}
+                  {uploadingGiftImg ? 'Uploading...' : 'Upload Gift Image'}
                 </button>
               )}
             </div>
@@ -475,7 +447,7 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
 
             {gifts.length === 0 ? (
               <div className="py-12 text-center text-sm text-zinc-500">
-                No chat gifts found in <span className="font-mono">/appConfig/gifts</span>.
+                No chat gifts created yet.
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -643,7 +615,7 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                Asset Image (Cloudinary)
+                Asset Image
               </label>
               <input
                 ref={storeFileRef}
@@ -681,7 +653,7 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-white/[0.14] bg-[#09090B] px-3.5 py-2.5 text-xs font-medium text-zinc-300 hover:border-amber-500/50 hover:text-amber-300"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  {uploadingItemImg ? 'Uploading...' : 'Upload Asset via Cloudinary'}
+                  {uploadingItemImg ? 'Uploading...' : 'Upload Store Image'}
                 </button>
               )}
             </div>
@@ -709,7 +681,7 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
           <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216] xl:col-span-8">
             <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
               <h3 className="font-display text-sm font-semibold text-zinc-100">
-                Virtual Store Accessories (/appConfig/storeItems)
+                Virtual Store Accessories
               </h3>
               <span className="font-mono text-xs text-zinc-500 tabular-nums">
                 {storeItems.length} items
@@ -718,8 +690,8 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
 
             {storeItems.length === 0 ? (
               <div className="px-6 py-16 text-center text-sm text-zinc-500">
-                No store accessories configured in <span className="font-mono">/appConfig/storeItems</span> yet.
-                Add Profile Frames, Entry Rides, Chat Bubbles, Verified Green Tick, or Ranking Boosts using the form.
+                No store accessories configured yet. Add Profile Frames, Entry Rides, Chat Bubbles,
+                Verified Green Tick, or Ranking Boosts using the form.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -815,7 +787,7 @@ export function GiftsStoreModule({ onOpenRawJson, onPreviewImage }: GiftsStoreMo
       <ConfirmModal
         open={Boolean(confirmDeleteGift || confirmDeleteItem)}
         title={`Delete "${confirmDeleteGift?.name || confirmDeleteItem?.name}"?`}
-        description="This immediately removes the item from Firebase Realtime Database."
+        description="This immediately removes the item from the app."
         confirmLabel="Delete"
         tone="danger"
         busy={deleting}

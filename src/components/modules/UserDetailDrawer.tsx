@@ -5,7 +5,6 @@ import {
   Bell,
   Bot,
   CheckCircle2,
-  Code2,
   Coins,
   Copy,
   Crown,
@@ -39,7 +38,6 @@ interface UserDetailDrawerProps {
 export function UserDetailDrawer({
   user,
   onClose,
-  onOpenRawJson,
   onPreviewImage,
 }: UserDetailDrawerProps) {
   const { token } = useAuth();
@@ -147,7 +145,7 @@ export function UserDetailDrawer({
         [user.avatarKey]: result.secureUrl,
         photoUrl: result.secureUrl,
       });
-      toast('success', 'Profile photo updated', 'Uploaded via Cloudinary and saved to Firebase.');
+      toast('success', 'Profile photo updated', 'Photo uploaded and synced to the app.');
     } catch (err) {
       toast('error', 'Avatar upload failed', err instanceof Error ? err.message : undefined);
     } finally {
@@ -173,7 +171,7 @@ export function UserDetailDrawer({
       toast(
         'success',
         `Uploaded ${uploadedCount} persona photo${uploadedCount > 1 ? 's' : ''}`,
-        `Saved to /aiPersonas/${user.uid}/gallery`
+        `Saved to ${user.name}'s photo gallery`
       );
     } catch (err) {
       toast('error', 'Persona photo upload failed', err instanceof Error ? err.message : undefined);
@@ -198,7 +196,7 @@ export function UserDetailDrawer({
       toast(
         'success',
         delta > 0 ? 'Coins credited' : 'Coins deducted',
-        `${delta > 0 ? '+' : ''}${formatNumber(delta)} coins logged in /transactions.`
+        `${delta > 0 ? '+' : ''}${formatNumber(delta)} coins recorded in wallet history.`
       );
       setCoinAmount('');
       setCoinReason('');
@@ -261,14 +259,14 @@ export function UserDetailDrawer({
         targetLabel: `${user.name} (${user.uid})`,
       });
       if (!res.ok) {
-        toast('error', 'Direct push failed', res.errorMessage || 'OneSignal rejected notification.');
+        toast('error', 'Direct push failed', res.errorMessage || 'Push notification service rejected the alert.');
       } else {
         toast(
           'success',
           'Direct push dispatched',
           res.recipients !== null
             ? `Delivered to ${res.recipients} device(s).`
-            : `Accepted by OneSignal · ID ${res.notificationId || 'ok'}`
+            : `Notification sent · ID ${res.notificationId || 'ok'}`
         );
         setPushTitle('');
         setPushBody('');
@@ -284,7 +282,7 @@ export function UserDetailDrawer({
     setDeleting(true);
     try {
       await deleteUser(user.uid);
-      toast('success', 'User deleted', `Removed /users/${user.uid}`);
+      toast('success', 'User deleted', `Removed account for ${user.name}`);
       setConfirmDelete(false);
       onClose();
     } catch (err) {
@@ -360,21 +358,6 @@ export function UserDetailDrawer({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() =>
-                  onOpenRawJson({
-                    title: `User: ${user.name}`,
-                    path: `users/${user.uid}`,
-                    data: user.raw,
-                  })
-                }
-                title="View / Edit Raw JSON"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:text-amber-400 transition-colors whitespace-nowrap"
-              >
-                <Code2 className="h-3.5 w-3.5" />
-                JSON
-              </button>
-              <button
-                type="button"
                 onClick={onClose}
                 aria-label="Close user drawer"
                 className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
@@ -414,7 +397,7 @@ export function UserDetailDrawer({
                 </p>
                 {user.oneSignalSubId && (
                   <p className="font-mono text-[11px] text-zinc-500">
-                    OneSignal ID: {user.oneSignalSubId}
+                    Push Device ID: {user.oneSignalSubId}
                   </p>
                 )}
               </div>
@@ -754,7 +737,7 @@ export function UserDetailDrawer({
               </div>
             </form>
 
-            {/* AI Persona Photo Pool (/aiPersonas/{botId}/gallery) */}
+            {/* AI Persona Photo Pool */}
             {(user.isAiBot || isAiBot) && (
               <section className="space-y-3.5 border-b border-white/[0.06] pb-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -765,29 +748,15 @@ export function UserDetailDrawer({
                         Persona Photo Pool
                       </h4>
                       <p className="text-[11px] text-zinc-500 font-mono">
-                        /aiPersonas/{user.uid}/gallery · {personaPhotos.length} / 10 photos
+                        {personaPhotos.length} / 10 photos in gallery
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenRawJson({
-                        title: `Persona Gallery (${user.name})`,
-                        path: `aiPersonas/${user.uid}/gallery`,
-                        data: personaPhotos,
-                      })
-                    }
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-400 hover:text-purple-300"
-                  >
-                    <Code2 className="h-3 w-3" />
-                    JSON
-                  </button>
                 </div>
 
                 <p className="text-xs text-zinc-400 leading-relaxed">
-                  Upload 5–10 safe, realistic photos via Cloudinary so this AI companion can send
-                  real chat photos when users ask for a picture.
+                  Upload 5–10 safe, realistic photos so this AI companion can send real chat photos
+                  when users ask for a picture.
                 </p>
 
                 <div className="flex flex-col gap-2 sm:flex-row">
@@ -861,13 +830,13 @@ export function UserDetailDrawer({
               </section>
             )}
 
-            {/* Real Ratings & Reviews (/ratings/{uid}) */}
+            {/* Real Ratings & Reviews */}
             <section className="space-y-3 border-b border-white/[0.06] pb-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
                   <h4 className="font-display text-sm font-semibold text-zinc-100">
-                    User Ratings &amp; Reviews (/ratings/{user.uid})
+                    User Ratings &amp; Reviews
                   </h4>
                 </div>
                 <span className="font-mono text-xs text-amber-400 tabular-nums">
@@ -877,7 +846,7 @@ export function UserDetailDrawer({
 
               {(userRatings[user.uid] ?? []).length === 0 ? (
                 <div className="rounded-xl border border-dashed border-white/[0.08] bg-[#09090B] px-4 py-4 text-center text-xs text-zinc-500">
-                  No ratings or reviews submitted in /ratings/{user.uid} yet.
+                  No ratings or reviews submitted for this account yet.
                 </div>
               ) : (
                 <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
@@ -980,7 +949,7 @@ export function UserDetailDrawer({
                   className="inline-flex items-center gap-2 rounded-xl border border-rose-500/25 bg-transparent px-4 py-2 text-xs font-medium text-rose-400 hover:bg-rose-500/10 transition-colors"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Delete User Node
+                  Delete User Account
                 </button>
               </div>
             </section>
@@ -993,7 +962,7 @@ export function UserDetailDrawer({
         title="Confirm Coin Deduction"
         description={
           pendingDeduct
-            ? `Deduct ${formatNumber(pendingDeduct.amount)} coins from ${user.name}? Current balance: ${formatNumber(user.coins)} coins. An audit log will be added to /transactions.`
+            ? `Deduct ${formatNumber(pendingDeduct.amount)} coins from ${user.name}? Current balance: ${formatNumber(user.coins)} coins. A record will be added to Wallet History.`
             : ''
         }
         confirmLabel="Deduct Coins"
@@ -1012,8 +981,8 @@ export function UserDetailDrawer({
         title={user.isBanned ? `Unban ${user.name}?` : `Ban ${user.name}?`}
         description={
           user.isBanned
-            ? 'This restores the user’s access by setting isBanned: false in Firebase.'
-            : `This blocks the user by setting isBanned: true with reason "${banReason.trim() || 'Violated community guidelines'}".`
+            ? 'This restores the user’s access to the HoneyBee app.'
+            : `This blocks the user from accessing the app with reason "${banReason.trim() || 'Violated community guidelines'}".`
         }
         confirmLabel={user.isBanned ? 'Unban User' : 'Confirm Ban'}
         tone={user.isBanned ? 'amber' : 'danger'}
@@ -1025,7 +994,7 @@ export function UserDetailDrawer({
       <ConfirmModal
         open={confirmDelete}
         title={`Delete ${user.name}?`}
-        description={`This permanently removes /users/${user.uid} from Firebase Realtime Database. This action cannot be undone.`}
+        description={`This permanently removes ${user.name}'s account from the app. This action cannot be undone.`}
         confirmLabel="Delete Permanently"
         tone="danger"
         busy={deleting}

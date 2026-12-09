@@ -253,14 +253,14 @@ export function OverviewModule({ onNavigate, onInspectUser }: OverviewModuleProp
       toast(
         'success',
         next ? 'Maintenance mode enabled' : 'Maintenance mode disabled',
-        'Updated /appConfig/maintenanceMode in Firebase.'
+        'Maintenance setting updated in the app.'
       );
       setConfirmMaintenance(false);
     } catch (err) {
       toast(
         'error',
         'Failed to toggle maintenance mode',
-        err instanceof Error ? err.message : 'Firebase write failed.'
+        err instanceof Error ? err.message : 'Unable to save setting.'
       );
     } finally {
       setTogglingMaint(false);

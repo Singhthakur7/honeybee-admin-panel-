@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Bot,
   CheckCircle2,
-  Code2,
   Eye,
   EyeOff,
   Mic,
@@ -39,7 +38,7 @@ interface SettingsModuleProps {
   onOpenRawJson: (target: RawJsonTarget) => void;
 }
 
-export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
+export function SettingsModule(_props: SettingsModuleProps) {
   const { token } = useAuth();
   const { appConfig, saveAppConfig, saveAiBotConfig, saveReceptionistConfig, saveAppTheme } =
     useFirebaseData();
@@ -180,7 +179,7 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
         supportWhatsapp: supportWhatsapp.trim(),
         privacyPolicyUrl: privacyPolicyUrl.trim(),
       });
-      toast('success', 'App settings saved', 'Written cleanly to /appConfig in Firebase.');
+      toast('success', 'App settings saved');
     } catch (err) {
       toast('error', 'Failed to save config', err instanceof Error ? err.message : undefined);
     } finally {
@@ -199,11 +198,7 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
         apiKey: aiApiKey.trim(),
         model: aiModel.trim() || 'llama-3.3-70b-versatile',
       });
-      toast(
-        'success',
-        'AI Companion config saved',
-        'Updated /appConfig/aiBot in Firebase Realtime Database.'
-      );
+      toast('success', 'AI Companion settings saved');
     } catch (err) {
       toast('error', 'Failed to save AI config', err instanceof Error ? err.message : undefined);
     } finally {
@@ -219,7 +214,7 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
         defaultTheme,
         allowUserThemeSwitch,
       });
-      toast('success', 'App theme settings saved', 'Synced live to /appConfig/theme in Firebase.');
+      toast('success', 'App theme settings saved');
     } catch (err) {
       toast('error', 'Failed to save theme', toSafeErrorMessage(err, 'Unable to update theme.'));
     } finally {
@@ -241,16 +236,12 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
         maxSessionSeconds,
         customNotes: recCustomNotes.trim(),
       });
-      toast(
-        'success',
-        'AI Voice Receptionist saved',
-        'Synced live to /appConfig/receptionist in Firebase.'
-      );
+      toast('success', 'AI Voice Receptionist saved');
     } catch (err) {
       toast(
         'error',
         'Failed to save receptionist config',
-        toSafeErrorMessage(err, 'Unable to update /appConfig/receptionist.')
+        toSafeErrorMessage(err, 'Unable to update receptionist settings.')
       );
     } finally {
       setSavingRec(false);
@@ -270,21 +261,6 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
             immediately in the user&apos;s app.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={() =>
-            onOpenRawJson({
-              title: 'Global App Config',
-              path: 'appConfig',
-              data: appConfig.raw,
-            })
-          }
-          className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121216] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:text-amber-400 transition-colors self-start sm:self-auto"
-        >
-          <Code2 className="h-3.5 w-3.5" />
-          Advanced Data View
-        </button>
       </div>
 
       {/* Read-Only Vercel Environment Status Box */}
@@ -397,20 +373,6 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              onOpenRawJson({
-                title: 'App Theme Config (/appConfig/theme)',
-                path: 'appConfig/theme',
-                data: appConfig.theme,
-              })
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-amber-400"
-          >
-            <Code2 className="h-3.5 w-3.5" />
-            Raw JSON
-          </button>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -501,21 +463,6 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              onOpenRawJson({
-                title: 'AI Companion Config (/appConfig/aiBot)',
-                path: 'appConfig/aiBot',
-                data: appConfig.aiBot,
-              })
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-purple-300 self-start sm:self-auto"
-          >
-            <Code2 className="h-3.5 w-3.5" />
-            Raw JSON
-          </button>
         </div>
 
         {/* Toggle switches */}
@@ -593,14 +540,14 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
 
         <div>
           <label className="mb-1.5 block text-xs text-zinc-400">
-            Provider API Key (stored in /appConfig/aiBot/apiKey)
+            Provider API Key
           </label>
           <div className="relative">
             <input
               type={showAiKey ? 'text' : 'password'}
               value={aiApiKey}
               onChange={(e) => setAiApiKey(e.target.value)}
-              placeholder="Paste Groq / OpenAI-compatible API key to save to Firebase"
+              placeholder="Paste Groq / OpenAI-compatible API key"
               className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] py-2.5 pl-3.5 pr-11 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500/60 focus:outline-none"
             />
             <button
@@ -669,28 +616,13 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
                 />
               </button>
             </label>
-
-            <button
-              type="button"
-              onClick={() =>
-                onOpenRawJson({
-                  title: 'AI Voice Receptionist (/appConfig/receptionist)',
-                  path: 'appConfig/receptionist',
-                  data: appConfig.receptionist,
-                })
-              }
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-amber-400"
-            >
-              <Code2 className="h-3.5 w-3.5" />
-              Raw JSON
-            </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <div className="md:col-span-2">
             <label className="mb-1.5 block text-xs text-zinc-400">
-              Gemini API Key (saved to /appConfig/receptionist/geminiApiKey)
+              Gemini API Key
             </label>
             <div className="relative">
               <input
@@ -937,7 +869,7 @@ export function SettingsModule({ onOpenRawJson }: SettingsModuleProps) {
             className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-amber-400 transition-colors disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
-            {savingConfig ? 'Saving to Firebase...' : 'Save Global Settings'}
+            {savingConfig ? 'Saving...' : 'Save Global Settings'}
           </button>
         </div>
       </form>

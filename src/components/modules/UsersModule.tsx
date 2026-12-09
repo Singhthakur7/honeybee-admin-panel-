@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   BadgeCheck,
   Bot,
-  Code2,
   Copy,
   MailCheck,
   Search,
@@ -339,21 +338,6 @@ export function UsersModule({
                         >
                           <SlidersHorizontal className="h-3 w-3" />
                           View Details
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenRawJson({
-                              title: `User Record: ${user.name}`,
-                              path: `users/${user.uid}`,
-                              data: user.raw,
-                            })
-                          }
-                          title="Technical Data (Raw JSON)"
-                          aria-label={`Inspect technical data for ${user.name}`}
-                          className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-500 hover:text-amber-400 transition-colors"
-                        >
-                          <Code2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </td>

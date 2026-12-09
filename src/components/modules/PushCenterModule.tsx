@@ -82,7 +82,7 @@ export function PushCenterModule() {
       const status = await checkOneSignalLiveStatus(token);
       setLiveStatus(status);
       if (!status.ok && status.error) {
-        toast('error', 'OneSignal connection check failed', status.error);
+        toast('error', 'Push service connection check failed', status.error);
       }
     } finally {
       setCheckingLive(false);
@@ -150,7 +150,7 @@ export function PushCenterModule() {
           'Push notification delivered',
           res.recipients !== null
             ? `${res.recipients} recipient(s) · ID ${res.notificationId || 'confirmed'}`
-            : `Accepted by OneSignal · ID ${res.notificationId || 'confirmed'}`
+            : `Delivered · ID ${res.notificationId || 'confirmed'}`
         );
         setTitle('');
         setMessage('');
@@ -159,7 +159,7 @@ export function PushCenterModule() {
         toast(
           'error',
           'Push was not delivered',
-          errText || 'OneSignal returned 0 recipients or rejected the request.'
+          errText || 'Push service returned 0 recipients or rejected the request.'
         );
       }
     } catch (err) {
@@ -212,11 +212,11 @@ export function PushCenterModule() {
           ) : (
             <Radio className="h-3.5 w-3.5 text-amber-400" />
           )}
-          {checkingLive ? 'Checking OneSignal...' : 'Check OneSignal Connection'}
+          {checkingLive ? 'Checking Push Service...' : 'Check Push Service Connection'}
         </button>
       </div>
 
-      {/* Live OneSignal Connection Diagnostic Bar */}
+      {/* Live Push Service Connection Diagnostic Bar */}
       {liveStatus && (
         <div
           className={`rounded-2xl border px-4 py-3.5 text-xs ${
@@ -230,7 +230,7 @@ export function PushCenterModule() {
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
                 <span className="font-semibold text-zinc-100">
-                  {liveStatus.appName || 'OneSignal App Connected'}
+                  {liveStatus.appName || 'Push Notification Service Connected'}
                 </span>
                 {liveStatus.appId && (
                   <span className="font-mono text-[11px] text-zinc-500">({liveStatus.appId})</span>
@@ -268,9 +268,9 @@ export function PushCenterModule() {
             <div className="flex items-start gap-2.5">
               <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
               <div className="min-w-0">
-                <p className="font-semibold text-rose-200">OneSignal Connection Issue</p>
+                <p className="font-semibold text-rose-200">Push Service Connection Issue</p>
                 <p className="mt-0.5 text-rose-300/90 leading-relaxed break-words">
-                  {liveStatus.error || 'Could not retrieve OneSignal app details.'}
+                  {liveStatus.error || 'Could not retrieve push service details.'}
                 </p>
               </div>
             </div>
@@ -414,7 +414,7 @@ export function PushCenterModule() {
                 className="inline-flex items-center gap-2 rounded-xl border border-dashed border-white/[0.14] bg-[#09090B] px-4 py-2.5 text-xs font-medium text-zinc-300 hover:border-amber-500/50 hover:text-amber-300 transition-colors"
               >
                 <Upload className="h-3.5 w-3.5" />
-                {uploading ? 'Uploading to Cloudinary...' : 'Upload Rich Image via Cloudinary'}
+                {uploading ? 'Uploading image...' : 'Upload Rich Image'}
               </button>
             )}
           </div>
@@ -486,8 +486,8 @@ export function PushCenterModule() {
                   <div className="min-w-0 space-y-1">
                     <p className="font-semibold">
                       {resultDelivered
-                        ? 'Accepted by OneSignal'
-                        : 'OneSignal Delivery Failed / Not Subscribed'}
+                        ? 'Push Notification Delivered'
+                        : 'Push Delivery Failed / Not Subscribed'}
                     </p>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-zinc-300">
                       <span>HTTP: {lastResult.status || '—'}</span>
@@ -588,11 +588,11 @@ export function PushCenterModule() {
         </section>
       </div>
 
-      {/* History Log from /adminNotifications */}
+      {/* History Log */}
       <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216]">
         <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
           <h3 className="font-display text-sm font-semibold text-zinc-100">
-            Sent Notification History (/adminNotifications)
+            Sent Notification History
           </h3>
           <span className="font-mono text-xs text-zinc-500 tabular-nums">
             {notifications.length} records

@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
-  Code2,
   Crown,
   ExternalLink,
   History,
@@ -108,7 +107,7 @@ const DEFAULT_FOUR_BEE_TIERS: HostUpgradeTier[] = [
   },
 ];
 
-export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: HostsModuleProps) {
+export function HostsModule({ onInspectUser, onPreviewImage }: HostsModuleProps) {
   const {
     users,
     userMap,
@@ -378,7 +377,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
         upgradeTiers: normalizedTiers,
         dutyRules: hs.dutyRules || DEFAULT_HOST_DUTY_RULES,
       });
-      toast('success', 'Host settings & tiers saved', 'Updated /appConfig/hostSettings & /tiers.');
+      toast('success', 'Host settings & tiers saved');
     } catch (err) {
       toast('error', 'Failed to save host settings', toSafeErrorMessage(err));
     } finally {
@@ -407,11 +406,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
         absentPenaltyPercent: Math.max(0, Math.min(100, Number(absentPenaltyPercent) || 50)),
         levels: salaryLevels,
       });
-      toast(
-        'success',
-        'Host Duty Timer & 5-Level Salary Rules saved',
-        'Synced live to /appConfig/hostDutyRules & /appConfig/hostSettings/dutyRules.'
-      );
+      toast('success', 'Host Duty Timer & 5-Level Salary Rules saved');
     } catch (err) {
       toast('error', 'Failed to save duty rules', toSafeErrorMessage(err));
     } finally {
@@ -496,11 +491,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
     setBusyWithdrawalId(w.id);
     try {
       await markWithdrawalPaid(w, withdrawalNotes[w.id] || 'PAID_BY_ADMIN');
-      toast(
-        'success',
-        'Withdrawal marked as Paid',
-        `Updated /hostWithdrawals/${w.id} and logged payout in /transactions.`
-      );
+      toast('success', 'Withdrawal marked as Paid');
     } catch (err) {
       toast('error', 'Failed to mark paid', toSafeErrorMessage(err));
     } finally {
@@ -538,7 +529,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
         actionTaken: vAction || (vAlsoBan ? 'Account banned' : 'Official warning issued'),
         alsoBanUser: vAlsoBan || vSeverity === 'ban',
       });
-      toast('success', 'Violation recorded', 'Logged to /violations in Firebase.');
+      toast('success', 'Violation recorded');
       setVUid('');
       setVReason('');
       setVAction('');
@@ -563,21 +554,6 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
             immediately in the user&apos;s app.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={() =>
-            onOpenRawJson({
-              title: 'Host Settings (/appConfig/hostSettings)',
-              path: 'appConfig/hostSettings',
-              data: appConfig.hostSettings,
-            })
-          }
-          className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121216] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:text-amber-400 self-start sm:self-auto"
-        >
-          <Code2 className="h-3.5 w-3.5" />
-          Advanced Data View
-        </button>
       </div>
 
       {/* 6 Sub-Tab Bar */}
@@ -938,8 +914,8 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
 
             {filteredHosts.length === 0 ? (
               <div className="px-6 py-14 text-center text-sm text-zinc-400">
-                No active hosts found. Approve a host application or enable{' '}
-                <span className="font-mono">isHost: true</span> on a user profile.
+                No active hosts found. Approve a host application or turn on Host status on a user
+                profile.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1177,9 +1153,6 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                 onChange={(e) => setMaxEngagementCoins(e.target.value)}
                 className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-zinc-100 tabular-nums focus:border-amber-500/60 focus:outline-none"
               />
-              <p className="mt-1 text-[11px] text-zinc-500">
-                Saved to <span className="font-mono">maxEngagementCoinsPerHost</span>
-              </p>
             </div>
           </div>
 
@@ -1226,7 +1199,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-zinc-200">
-                  Host Tiers (/appConfig/hostSettings/tiers)
+                  Host Membership Tiers
                 </p>
                 <p className="text-[11px] text-zinc-500">
                   Starter Bee (₹590) · Pro Bee (₹5,000) · Elite Bee (₹10,000) · Queen Bee Master (₹50,000)
@@ -1307,7 +1280,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                     </div>
                     <div>
                       <label className="mb-1 block text-[11px] text-zinc-400">
-                        Price (₹ INR / priceInr)
+                        Price (₹ INR)
                       </label>
                       <input
                         type="number"
@@ -1459,7 +1432,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
 
           {filteredApplications.length === 0 ? (
             <div className="px-6 py-16 text-center text-sm text-zinc-500">
-              No matching host applications in <span className="font-mono">/hostApplications</span>.
+              No matching host applications found.
             </div>
           ) : (
             <div className="divide-y divide-white/[0.06]">
@@ -1632,20 +1605,6 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                           </button>
                         </>
                       )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenRawJson({
-                            title: `Host Application (${app.id})`,
-                            path: `hostApplications/${app.id}`,
-                            data: app.raw,
-                          })
-                        }
-                        className="rounded-lg border border-white/[0.08] bg-zinc-900 p-2 text-zinc-400 hover:text-amber-400"
-                        title="Raw JSON"
-                      >
-                        <Code2 className="h-3.5 w-3.5" />
-                      </button>
                     </div>
                   </div>
                 );
@@ -1902,7 +1861,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
               </h3>
               <p className="mt-0.5 text-xs text-zinc-400">
                 Search any user or host to inspect their referral code, upline, L1–L7 downline team,
-                and live <span className="font-mono">/referralEarnings</span> history.
+                and live referral earnings history.
               </p>
             </div>
 
@@ -1995,7 +1954,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#09090B] px-4 py-2.5 text-xs">
-                    <span className="text-zinc-400">Upline Sponsor (referredByUid):</span>
+                    <span className="text-zinc-400">Upline Sponsor:</span>
                     {selectedHiveUpline ? (
                       <button
                         type="button"
@@ -2055,11 +2014,11 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                   </div>
                 </div>
 
-                {/* /referralEarnings History Table */}
+                {/* Referral Earnings History Table */}
                 <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216]">
                   <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
                     <h4 className="font-display text-sm font-semibold text-zinc-100">
-                      Referral Earnings History (/referralEarnings/{selectedHiveUser.uid})
+                      Referral Earnings History ({selectedHiveUser.name})
                     </h4>
                     <span className="font-mono text-xs text-zinc-500 tabular-nums">
                       {selectedHiveEarnings.length} entries
@@ -2067,7 +2026,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                   </div>
                   {selectedHiveEarnings.length === 0 ? (
                     <div className="px-6 py-10 text-center text-xs text-zinc-500">
-                      No records in <span className="font-mono">/referralEarnings/{selectedHiveUser.uid}</span> yet.
+                      No referral earnings recorded for {selectedHiveUser.name} yet.
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
@@ -2294,19 +2253,6 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
                             </button>
                           </>
                         )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenRawJson({
-                              title: `Withdrawal (${w.id})`,
-                              path: `hostWithdrawals/${w.id}`,
-                              data: w.raw,
-                            })
-                          }
-                          className="rounded-lg border border-white/[0.08] bg-zinc-900 p-2 text-zinc-400 hover:text-amber-400"
-                        >
-                          <Code2 className="h-3.5 w-3.5" />
-                        </button>
                       </div>
                     </div>
                   );
@@ -2404,7 +2350,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
               </div>
 
               <label className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/25 bg-rose-500/[0.06] px-3.5 py-2.5 cursor-pointer">
-                <span className="text-xs font-medium text-rose-300">Also Ban Account in /users</span>
+                <span className="text-xs font-medium text-rose-300">Also Ban Account</span>
                 <input
                   type="checkbox"
                   checked={vAlsoBan || vSeverity === 'ban'}
@@ -2426,7 +2372,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
             <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216] xl:col-span-8">
               <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
                 <h3 className="font-display text-sm font-semibold text-zinc-100">
-                  Policy Violations Log (/violations)
+                  Policy Violations Log
                 </h3>
                 <span className="font-mono text-xs text-zinc-500 tabular-nums">
                   {violations.length} records
@@ -2435,7 +2381,7 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
 
               {violations.length === 0 ? (
                 <div className="px-6 py-14 text-center text-sm text-zinc-500">
-                  No violations logged in <span className="font-mono">/violations</span>.
+                  No policy violations recorded yet.
                 </div>
               ) : (
                 <div className="divide-y divide-white/[0.06]">
@@ -2714,15 +2660,14 @@ export function HostsModule({ onInspectUser, onOpenRawJson, onPreviewImage }: Ho
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <h4 className="font-display text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                    Attendance &amp; Penalty History (/hostDutyLogs/{dutyHost.uid})
+                    Attendance &amp; Penalty History
                   </h4>
                   <span className="font-mono text-xs text-zinc-400">{logs.length} entries</span>
                 </div>
 
                 {logs.length === 0 ? (
                   <div className="rounded-xl bg-white/[0.02] p-6 text-center text-xs text-zinc-400">
-                    No duty or penalty entries recorded in{' '}
-                    <span className="font-mono">/hostDutyLogs/{dutyHost.uid}</span> yet.
+                    No duty or penalty entries recorded for {dutyHost.name} yet.
                   </div>
                 ) : (
                   <div className="max-h-60 space-y-2 overflow-y-auto pr-1">

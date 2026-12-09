@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Code2, Heart, Search, Trash2, Trophy } from 'lucide-react';
+import { ArrowRight, Heart, Search, Trash2, Trophy } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
 import type { NormalizedLike, RawJsonTarget } from '../../types/honybee';
@@ -12,7 +12,7 @@ interface LikesModuleProps {
   onOpenRawJson: (target: RawJsonTarget) => void;
 }
 
-export function LikesModule({ onInspectUser, onOpenRawJson }: LikesModuleProps) {
+export function LikesModule({ onInspectUser }: LikesModuleProps) {
   const { likes, userMap, deleteLike } = useFirebaseData();
   const { toast } = useToast();
 
@@ -58,7 +58,7 @@ export function LikesModule({ onInspectUser, onOpenRawJson }: LikesModuleProps) 
     setBusy(true);
     try {
       await deleteLike(pendingDelete.rawPath);
-      toast('success', 'Like entry removed', `Deleted /${pendingDelete.rawPath}`);
+      toast('success', 'Like entry removed', 'Like record deleted.');
       setPendingDelete(null);
     } catch (err) {
       toast('error', 'Failed to remove like', err instanceof Error ? err.message : undefined);
@@ -132,7 +132,7 @@ export function LikesModule({ onInspectUser, onOpenRawJson }: LikesModuleProps) 
                 {likes.length === 0 ? 'No likes recorded yet' : 'No matching like entries'}
               </p>
               <p className="mt-1 text-xs text-zinc-500">
-                Swipe and like actions stored under /likes appear here in real time.
+                Swipe and like actions from users appear here in real time.
               </p>
             </div>
           ) : (
@@ -206,20 +206,6 @@ export function LikesModule({ onInspectUser, onOpenRawJson }: LikesModuleProps) 
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() =>
-                                onOpenRawJson({
-                                  title: `Like: ${fromName} -> ${toName}`,
-                                  path: entry.rawPath,
-                                  data: entry.raw,
-                                })
-                              }
-                              aria-label="Inspect JSON"
-                              className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-amber-400"
-                            >
-                              <Code2 className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
                               onClick={() => setPendingDelete(entry)}
                               aria-label="Remove like entry"
                               className="rounded-lg border border-rose-500/25 bg-rose-500/10 p-1.5 text-rose-400 hover:bg-rose-500/20"
@@ -251,7 +237,7 @@ export function LikesModule({ onInspectUser, onOpenRawJson }: LikesModuleProps) 
 
           {leaderboard.length === 0 ? (
             <div className="px-5 py-12 text-center text-xs text-zinc-500">
-              Rankings appear once users receive likes in /likes.
+              Rankings appear once users receive likes in the app.
             </div>
           ) : (
             <div className="divide-y divide-white/[0.06]">
@@ -291,7 +277,7 @@ export function LikesModule({ onInspectUser, onOpenRawJson }: LikesModuleProps) 
       <ConfirmModal
         open={Boolean(pendingDelete)}
         title="Remove Like Entry?"
-        description="This permanently deletes the like record from Firebase Realtime Database."
+        description="This permanently deletes the like record from the app."
         confirmLabel="Remove Like"
         tone="danger"
         busy={busy}

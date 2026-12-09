@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Code2, Edit3, Plus, Save, Sparkles, Tags, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Edit3, Plus, Save, Sparkles, Tags, Trash2, X } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
 import type { AppCategory, RawJsonTarget } from '../../types/honybee';
@@ -19,7 +19,7 @@ function slugifyId(name: string): string {
   return base || `cat_${Date.now()}`;
 }
 
-export function CategoriesModule({ onOpenRawJson }: CategoriesModuleProps) {
+export function CategoriesModule(_props: CategoriesModuleProps) {
   const { appConfig, saveCategory, deleteCategory, seedDefaultCategories } = useFirebaseData();
   const { toast } = useToast();
 
@@ -90,7 +90,7 @@ export function CategoriesModule({ onOpenRawJson }: CategoriesModuleProps) {
       toast(
         'success',
         editingId ? 'Category updated' : 'Category added',
-        `Saved to /appConfig/categories/${id}`
+        `${name.trim()} is now synced to the app`
       );
       resetForm();
     } catch (err) {
@@ -161,20 +161,6 @@ export function CategoriesModule({ onOpenRawJson }: CategoriesModuleProps) {
               {seeding ? 'Seeding...' : 'Seed 4 Default Categories'}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() =>
-              onOpenRawJson({
-                title: 'Categories (/appConfig/categories)',
-                path: 'appConfig/categories',
-                data: appConfig.raw.categories ?? {},
-              })
-            }
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121216] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:text-amber-400 transition-colors"
-          >
-            <Code2 className="h-3.5 w-3.5" />
-            Raw JSON
-          </button>
         </div>
       </div>
 
@@ -288,7 +274,7 @@ export function CategoriesModule({ onOpenRawJson }: CategoriesModuleProps) {
           {categories.length === 0 ? (
             <div className="px-6 py-16 text-center space-y-3">
               <p className="text-sm text-zinc-500">
-                No categories found in <span className="font-mono">/appConfig/categories</span>.
+                No room or mood categories configured yet.
               </p>
               <button
                 type="button"
@@ -406,7 +392,7 @@ export function CategoriesModule({ onOpenRawJson }: CategoriesModuleProps) {
       <ConfirmModal
         open={Boolean(confirmDelete)}
         title={`Delete category "${confirmDelete?.name}"?`}
-        description="This removes the category immediately from /appConfig/categories in Firebase."
+        description="This removes the category immediately from the HoneyBee app."
         confirmLabel="Delete Category"
         tone="danger"
         busy={deleting}

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Code2, Coins, Download, Minus, Plus, Receipt, Search } from 'lucide-react';
+import { Coins, Download, Minus, Plus, Receipt, Search } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
 import type { LedgerTxType, RawJsonTarget, TransactionCategory } from '../../types/honybee';
@@ -33,7 +33,7 @@ interface TransactionsModuleProps {
   onOpenRawJson: (target: RawJsonTarget) => void;
 }
 
-export function TransactionsModule({ onOpenRawJson }: TransactionsModuleProps) {
+export function TransactionsModule(_props: TransactionsModuleProps) {
   const { users, userMap, transactions, adjustUserCoins } = useFirebaseData();
   const { toast } = useToast();
 
@@ -364,8 +364,7 @@ export function TransactionsModule({ onOpenRawJson }: TransactionsModuleProps) {
                   <th className="px-4 py-3.5">Transaction Type</th>
                   <th className="px-4 py-3.5">Reason / Description</th>
                   <th className="px-4 py-3.5 text-right">Coin Amount</th>
-                  <th className="px-4 py-3.5">Date &amp; Time</th>
-                  <th className="px-5 py-3.5 text-right">Details</th>
+                  <th className="px-5 py-3.5 text-right">Date &amp; Time</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06] text-sm">
@@ -397,24 +396,8 @@ export function TransactionsModule({ onOpenRawJson }: TransactionsModuleProps) {
                         {tx.isDebit ? '-' : '+'}
                         {formatNumber(tx.amount)} c
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs text-zinc-400 tabular-nums whitespace-nowrap">
+                      <td className="px-5 py-3 text-right font-mono text-xs text-zinc-400 tabular-nums whitespace-nowrap">
                         {formatTimestamp(tx.timestamp)}
-                      </td>
-                      <td className="px-5 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenRawJson({
-                              title: `Transaction: ${tx.id}`,
-                              path: tx.rawPath,
-                              data: tx.raw,
-                            })
-                          }
-                          aria-label={`Inspect details for transaction ${tx.id}`}
-                          className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-amber-400"
-                        >
-                          <Code2 className="h-3.5 w-3.5" />
-                        </button>
                       </td>
                     </tr>
                   );

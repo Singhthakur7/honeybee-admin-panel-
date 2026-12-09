@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  Code2,
   Coins,
   Crown,
   Edit3,
@@ -41,7 +40,7 @@ function toDatetimeLocalValue(ts: number | null): string {
 
 const DEFAULT_SEVEN_LEVELS = ['20', '10', '5', '3', '2', '1', '0.5'];
 
-export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
+export function MonetizationModule(_props: MonetizationModuleProps) {
   const {
     appConfig,
     rechargeRequests,
@@ -204,11 +203,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
     try {
       const payload = buildMonetizationPayload();
       await saveMonetization(payload);
-      toast(
-        'success',
-        'Economy, Coin Rates & WhatsApp Agency synced',
-        'Live across /appConfig/monetization, /appConfig/economyRates & /appConfig/agency.'
-      );
+      toast('success', 'Economy, Coin Rates & WhatsApp Agency settings saved');
     } catch (err) {
       toast('error', 'Failed to save economy', toSafeErrorMessage(err));
     } finally {
@@ -249,9 +244,9 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
     try {
       const uploaded = await uploadImageToCloudinary(file);
       setPackImageUrl(uploaded.secureUrl);
-      toast('success', 'Offer image uploaded to Cloudinary');
+      toast('success', 'Offer image uploaded');
     } catch (err) {
-      toast('error', 'Cloudinary upload failed', toSafeErrorMessage(err));
+      toast('error', 'Image upload failed', toSafeErrorMessage(err));
     } finally {
       setUploadingPackImage(false);
       if (packFileInputRef.current) packFileInputRef.current.value = '';
@@ -265,7 +260,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
       toast(
         'success',
         'Seeded 2 Default Coin Packs',
-        '100 Coins / ₹10 and 1,000 Coins / ₹99 synced to /appConfig/coinPacks.'
+        '100 Coins / ₹10 and 1,000 Coins / ₹99 added.'
       );
     } catch (err) {
       toast('error', 'Failed to seed default packs', toSafeErrorMessage(err));
@@ -301,8 +296,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
       });
       toast(
         'success',
-        editingPackId ? 'Coin offer pack updated' : 'Coin offer pack created',
-        `Synced live to /appConfig/coinPacks/${id} & /coinPacks/${id}`
+        editingPackId ? 'Coin offer pack updated' : 'Coin offer pack created'
       );
       resetPackForm();
     } catch (err) {
@@ -344,7 +338,7 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
       toast(
         'success',
         `Approved +${formatNumber(total)} Coins`,
-        `Credited to ${req.userName} (${req.uid}) and logged in /transactions.`
+        `Credited to ${req.userName} (${req.uid}).`
       );
     } catch (err) {
       toast('error', 'Approval failed', toSafeErrorMessage(err));
@@ -381,21 +375,6 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
             immediately in the user&apos;s app.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={() =>
-            onOpenRawJson({
-              title: 'Monetization Config (/appConfig/monetization)',
-              path: 'appConfig/monetization',
-              data: appConfig.monetization,
-            })
-          }
-          className="hb-glass-pill inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-zinc-200 hover:text-amber-300 transition-colors self-start sm:self-auto"
-        >
-          <Code2 className="h-3.5 w-3.5" />
-          Advanced Data View
-        </button>
       </div>
 
       {/* Live Formula Summary Strip (Apple Glassmorphism Cards) */}
@@ -914,17 +893,17 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
             </div>
           </div>
 
-          {/* Offer Image / Icon (URL input + Cloudinary Upload + Preview) */}
+          {/* Offer Image / Icon (URL input + Upload + Preview) */}
           <div className="space-y-2">
             <label className="block text-xs font-medium text-zinc-300">
-              Offer Image / Icon (URL or Cloudinary Upload)
+              Offer Image / Icon (URL or Upload)
             </label>
             <div className="flex gap-2">
               <input
                 type="url"
                 value={packImageUrl}
                 onChange={(e) => setPackImageUrl(e.target.value)}
-                placeholder="https://res.cloudinary.com/..."
+                placeholder="https://example.com/offer-pack.png"
                 className="hb-glass-input flex-1 rounded-xl px-3 py-2 text-xs text-zinc-100"
               />
               <input
@@ -1033,20 +1012,6 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 {seedingPacks ? 'Seeding...' : 'Seed 2 Default Packs (100c/₹10 & 1000c/₹99)'}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onOpenRawJson({
-                    title: 'Coin Packs (/appConfig/coinPacks)',
-                    path: 'appConfig/coinPacks',
-                    data: appConfig.raw.coinPacks ?? {},
-                  })
-                }
-                className="hb-glass-pill inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs text-zinc-300 hover:text-amber-300"
-              >
-                <Code2 className="h-3.5 w-3.5" />
-                JSON
               </button>
             </div>
           </div>
@@ -1214,27 +1179,12 @@ export function MonetizationModule({ onOpenRawJson }: MonetizationModuleProps) {
                 )
               </button>
             ))}
-            <button
-              type="button"
-              onClick={() =>
-                onOpenRawJson({
-                  title: 'Recharge Requests (/rechargeRequests)',
-                  path: 'rechargeRequests',
-                  data: rechargeRequests,
-                })
-              }
-              className="hb-glass-pill inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs text-zinc-300 hover:text-amber-300"
-            >
-              <Code2 className="h-3.5 w-3.5" />
-              JSON
-            </button>
           </div>
         </div>
 
         {filteredRequests.length === 0 ? (
           <div className="px-6 py-14 text-center text-sm text-zinc-400">
-            No {reqFilter === 'all' ? '' : reqFilter} recharge requests found in{' '}
-            <span className="font-mono text-zinc-300">/rechargeRequests</span>. When users tap
+            No {reqFilter === 'all' ? '' : reqFilter} recharge requests found yet. When users tap
             &ldquo;Get Coins Faster — WhatsApp Agency&rdquo; in the app, their requests appear here
             in real time.
           </div>

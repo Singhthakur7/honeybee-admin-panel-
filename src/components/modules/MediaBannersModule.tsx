@@ -78,7 +78,7 @@ export function MediaBannersModule({
     try {
       const res = await uploadImageToCloudinary(file);
       setBannerImageUrl(res.secureUrl);
-      toast('success', 'Banner image uploaded', 'Ready to publish to /appConfig/ads & /appConfig/banners.');
+      toast('success', 'Banner image uploaded', 'Ready to publish.');
     } catch (err) {
       toast('error', 'Upload failed', err instanceof Error ? err.message : undefined);
     } finally {
@@ -114,7 +114,7 @@ export function MediaBannersModule({
             : b
         );
         await saveBanners(updated);
-        toast('success', 'Promo Ad Banner updated', 'Synced to /appConfig/ads & /appConfig/banners.');
+        toast('success', 'Promo Ad Banner updated');
       } else {
         const nextBanner: PromoBanner = {
           id: `banner_${Date.now()}`,
@@ -127,7 +127,7 @@ export function MediaBannersModule({
           createdAt: Date.now(),
         };
         await saveBanners([...banners, nextBanner]);
-        toast('success', 'Promo Ad Banner published', 'Synced to /appConfig/ads & /appConfig/banners.');
+        toast('success', 'Promo Ad Banner published');
       }
       resetBannerForm();
     } catch (err) {
@@ -196,7 +196,7 @@ export function MediaBannersModule({
               {editingBannerId ? 'Edit In-App Promo Ad Banner' : 'In-App Promo Ads & Banners Manager'}
             </h3>
             <p className="mt-0.5 text-xs text-zinc-500">
-              Upload banners via Cloudinary (`dxeuzdwkz` / `Chating`) and control Title, Target Link, and Active status.
+              Upload banner images and control the title, target link, and active status.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -250,7 +250,7 @@ export function MediaBannersModule({
               >
                 <Upload className="h-5 w-5" />
                 <span className="text-xs font-medium">
-                  {uploading ? 'Uploading to Cloudinary...' : 'Upload Banner Image (16:9)'}
+                  {uploading ? 'Uploading image...' : 'Upload Banner Image (16:9)'}
                 </span>
               </button>
             )}
@@ -305,7 +305,7 @@ export function MediaBannersModule({
         {/* Existing Banners List */}
         {banners.length === 0 ? (
           <div className="rounded-xl border border-dashed border-white/[0.08] py-10 text-center text-xs text-zinc-500">
-            No promotional banners saved under /appConfig/ads or /appConfig/banners yet.
+            No promotional banners added yet.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -410,7 +410,7 @@ export function MediaBannersModule({
               App Media Explorer
             </h3>
             <p className="mt-0.5 text-xs text-zinc-500">
-              All live image URLs discovered in /users avatars and /chats attachments.
+              All live profile avatars and chat image attachments uploaded by users.
             </p>
           </div>
 
@@ -524,7 +524,7 @@ export function MediaBannersModule({
         title="Delete Promotional Banner?"
         description={
           bannerToDelete
-            ? `Remove "${bannerToDelete.title}" from /appConfig/banners?`
+            ? `Remove "${bannerToDelete.title}" from the app?`
             : ''
         }
         confirmLabel="Delete Banner"
