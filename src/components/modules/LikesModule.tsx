@@ -58,10 +58,10 @@ export function LikesModule({ onInspectUser }: LikesModuleProps) {
     setBusy(true);
     try {
       await deleteLike(pendingDelete.rawPath);
-      toast('success', 'Like entry removed', 'Like record deleted.');
+      toast('success', 'Like removed');
       setPendingDelete(null);
-    } catch (err) {
-      toast('error', 'Failed to remove like', err instanceof Error ? err.message : undefined);
+    } catch {
+      toast('error', 'Failed to remove like');
     } finally {
       setBusy(false);
     }
@@ -71,15 +71,15 @@ export function LikesModule({ onInspectUser }: LikesModuleProps) {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h2 className="font-display text-2xl font-bold tracking-tight text-zinc-100">
-            Likes, Favorites &amp; Mutual Matches
+          <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-zinc-100">
+            Likes &amp; Matches
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            See who liked or favorited whom in the app ·{' '}
+            See who liked whom across the app ·{' '}
             <span className="font-mono text-amber-400 font-semibold tabular-nums">
               {formatNumber(mutualCount)}
             </span>{' '}
-            mutual matches found.
+            mutual matches.
           </p>
         </div>
 
@@ -90,8 +90,8 @@ export function LikesModule({ onInspectUser }: LikesModuleProps) {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search user name or UID..."
-              className="w-full rounded-xl border border-white/[0.08] bg-[#121216] py-2 pl-10 pr-3.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/60 focus:outline-none"
+              placeholder="Search user name..."
+              className="min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#121216] py-2 pl-10 pr-3.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/60 focus:outline-none"
             />
           </div>
 
@@ -99,111 +99,172 @@ export function LikesModule({ onInspectUser }: LikesModuleProps) {
             <button
               type="button"
               onClick={() => setFilter('all')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[38px] flex-1 sm:flex-none rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 filter === 'all'
                   ? 'bg-amber-500 text-zinc-950 font-semibold'
                   : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
-              All Likes ({likes.length})
+              All ({likes.length})
             </button>
             <button
               type="button"
               onClick={() => setFilter('mutual')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[38px] flex-1 sm:flex-none rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 filter === 'mutual'
                   ? 'bg-amber-500 text-zinc-950 font-semibold'
                   : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
-              Mutual Matches ({likes.filter((l) => l.isMutual).length})
+              Mutual ({likes.filter((l) => l.isMutual).length})
             </button>
           </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Main Likes Table */}
+        {/* Main Likes List (Mobile Cards + Desktop Table) */}
         <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216] xl:col-span-8">
           {filteredLikes.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
               <Heart className="h-8 w-8 text-zinc-600" />
               <p className="mt-3 text-sm font-medium text-zinc-200">
-                {likes.length === 0 ? 'No likes recorded yet' : 'No matching like entries'}
+                {likes.length === 0 ? 'No likes recorded yet' : 'No matching likes'}
               </p>
               <p className="mt-1 text-xs text-zinc-500">
-                Swipe and like actions from users appear here in real time.
+                Like activity from users appears here automatically.
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-500">
-                    <th className="px-5 py-3.5">From User</th>
-                    <th className="px-2 py-3.5" aria-label="Direction" />
-                    <th className="px-4 py-3.5">Liked User</th>
-                    <th className="px-4 py-3.5">Match</th>
-                    <th className="px-4 py-3.5">Time</th>
-                    <th className="px-5 py-3.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.06] text-sm">
-                  {filteredLikes.map((entry) => {
-                    const fromUser = userMap.get(entry.fromUid);
-                    const toUser = userMap.get(entry.toUid);
-                    const fromName = fromUser?.name || entry.fromUid.slice(0, 10);
-                    const toName = toUser?.name || entry.toUid.slice(0, 10);
+            <>
+              {/* Mobile Stacked Cards (< 768px) */}
+              <div className="divide-y divide-white/[0.06] md:hidden">
+                {filteredLikes.map((entry) => {
+                  const fromUser = userMap.get(entry.fromUid);
+                  const toUser = userMap.get(entry.toUid);
+                  const fromName = fromUser?.name || 'Member';
+                  const toName = toUser?.name || 'Member';
 
-                    return (
-                      <tr key={entry.rawPath} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="px-5 py-3">
+                  return (
+                    <div key={entry.rawPath} className="space-y-2.5 p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <button
                             type="button"
                             onClick={() => onInspectUser(entry.fromUid)}
-                            className="flex items-center gap-2.5 text-left hover:text-amber-300"
+                            className="flex items-center gap-2 min-w-0 text-left"
                           >
                             <UserAvatar src={fromUser?.avatar} name={fromName} size="sm" />
-                            <span className="truncate max-w-[140px] font-medium text-zinc-100">
+                            <span className="truncate text-sm font-semibold text-zinc-100 max-w-[100px]">
                               {fromName}
                             </span>
                           </button>
-                        </td>
-
-                        <td className="px-2 py-3 text-zinc-600">
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </td>
-
-                        <td className="px-4 py-3">
+                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
                           <button
                             type="button"
                             onClick={() => onInspectUser(entry.toUid)}
-                            className="flex items-center gap-2.5 text-left hover:text-amber-300"
+                            className="truncate text-sm font-medium text-zinc-200 max-w-[100px]"
                           >
-                            <UserAvatar src={toUser?.avatar} name={toName} size="sm" />
-                            <span className="truncate max-w-[140px] font-medium text-zinc-100">
-                              {toName}
-                            </span>
+                            {toName}
                           </button>
-                        </td>
+                        </div>
 
-                        <td className="px-4 py-3 text-xs whitespace-nowrap">
-                          {entry.isMutual ? (
-                            <span className="inline-flex items-center gap-1.5 font-medium text-amber-400">
-                              <Heart className="h-3.5 w-3.5 fill-amber-400" />
-                              Mutual Match
-                            </span>
-                          ) : (
-                            <span className="text-zinc-500">One-way Like</span>
-                          )}
-                        </td>
+                        <button
+                          type="button"
+                          onClick={() => setPendingDelete(entry)}
+                          aria-label="Remove like"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-400"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
 
-                        <td className="px-4 py-3 font-mono text-xs text-zinc-500 tabular-nums whitespace-nowrap">
+                      <div className="flex items-center justify-between text-xs">
+                        {entry.isMutual ? (
+                          <span className="inline-flex items-center gap-1 font-semibold text-amber-400">
+                            <Heart className="h-3 w-3 fill-amber-400" />
+                            Mutual Match
+                          </span>
+                        ) : (
+                          <span className="text-zinc-500">One-way Like</span>
+                        )}
+                        <span className="text-zinc-400 tabular-nums">
                           {formatTimestamp(entry.timestamp)}
-                        </td>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
 
-                        <td className="px-5 py-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
+              {/* Desktop Table (>= 768px) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-400">
+                      <th className="px-5 py-3.5">From</th>
+                      <th className="px-2 py-3.5" aria-label="Direction" />
+                      <th className="px-4 py-3.5">Liked</th>
+                      <th className="px-4 py-3.5">Match</th>
+                      <th className="px-4 py-3.5">Date &amp; Time</th>
+                      <th className="px-5 py-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06] text-sm">
+                    {filteredLikes.map((entry) => {
+                      const fromUser = userMap.get(entry.fromUid);
+                      const toUser = userMap.get(entry.toUid);
+                      const fromName = fromUser?.name || 'Member';
+                      const toName = toUser?.name || 'Member';
+
+                      return (
+                        <tr key={entry.rawPath} className="hover:bg-white/[0.02] transition-colors">
+                          <td className="px-5 py-3">
+                            <button
+                              type="button"
+                              onClick={() => onInspectUser(entry.fromUid)}
+                              className="flex items-center gap-2.5 text-left hover:text-amber-300"
+                            >
+                              <UserAvatar src={fromUser?.avatar} name={fromName} size="sm" />
+                              <span className="truncate max-w-[140px] font-medium text-zinc-100">
+                                {fromName}
+                              </span>
+                            </button>
+                          </td>
+
+                          <td className="px-2 py-3 text-zinc-600">
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </td>
+
+                          <td className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => onInspectUser(entry.toUid)}
+                              className="flex items-center gap-2.5 text-left hover:text-amber-300"
+                            >
+                              <UserAvatar src={toUser?.avatar} name={toName} size="sm" />
+                              <span className="truncate max-w-[140px] font-medium text-zinc-100">
+                                {toName}
+                              </span>
+                            </button>
+                          </td>
+
+                          <td className="px-4 py-3 text-xs whitespace-nowrap">
+                            {entry.isMutual ? (
+                              <span className="inline-flex items-center gap-1.5 font-medium text-amber-400">
+                                <Heart className="h-3.5 w-3.5 fill-amber-400" />
+                                Mutual Match
+                              </span>
+                            ) : (
+                              <span className="text-zinc-500">One-way Like</span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3 text-xs text-zinc-400 tabular-nums whitespace-nowrap">
+                            {formatTimestamp(entry.timestamp)}
+                          </td>
+
+                          <td className="px-5 py-3 text-right whitespace-nowrap">
                             <button
                               type="button"
                               onClick={() => setPendingDelete(entry)}
@@ -212,14 +273,14 @@ export function LikesModule({ onInspectUser }: LikesModuleProps) {
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
 
@@ -229,15 +290,15 @@ export function LikesModule({ onInspectUser }: LikesModuleProps) {
             <div className="flex items-center gap-2">
               <Trophy className="h-4 w-4 text-amber-400" />
               <h3 className="font-display text-sm font-semibold text-zinc-100">
-                Top Most-Liked Users
+                Most-Liked Profiles
               </h3>
             </div>
-            <span className="font-mono text-xs text-zinc-500">Live Rank</span>
+            <span className="text-xs text-zinc-500">Top 8</span>
           </div>
 
           {leaderboard.length === 0 ? (
             <div className="px-5 py-12 text-center text-xs text-zinc-500">
-              Rankings appear once users receive likes in the app.
+              Rankings appear once profiles receive likes.
             </div>
           ) : (
             <div className="divide-y divide-white/[0.06]">
@@ -246,7 +307,7 @@ export function LikesModule({ onInspectUser }: LikesModuleProps) {
                   key={item.uid}
                   type="button"
                   onClick={() => onInspectUser(item.uid)}
-                  className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left hover:bg-white/[0.025] transition-colors"
+                  className="flex min-h-[54px] w-full items-center justify-between gap-3 px-5 py-3 text-left hover:bg-white/[0.025] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="w-5 font-mono text-xs font-semibold text-zinc-500 tabular-nums">
@@ -254,15 +315,12 @@ export function LikesModule({ onInspectUser }: LikesModuleProps) {
                     </span>
                     <UserAvatar
                       src={item.user?.avatar}
-                      name={item.user?.name || item.uid}
+                      name={item.user?.name || 'Member'}
                       size="sm"
                     />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-zinc-100">
-                        {item.user?.name || item.uid.slice(0, 12)}
-                      </p>
-                      <p className="truncate font-mono text-[11px] text-zinc-500">{item.uid}</p>
-                    </div>
+                    <p className="truncate text-sm font-medium text-zinc-100">
+                      {item.user?.name || 'Member'}
+                    </p>
                   </div>
                   <span className="font-mono text-xs font-semibold text-rose-400 tabular-nums shrink-0">
                     {formatNumber(item.count)} likes
@@ -277,7 +335,7 @@ export function LikesModule({ onInspectUser }: LikesModuleProps) {
       <ConfirmModal
         open={Boolean(pendingDelete)}
         title="Remove Like Entry?"
-        description="This permanently deletes the like record from the app."
+        description="This permanently removes the like record from the app."
         confirmLabel="Remove Like"
         tone="danger"
         busy={busy}

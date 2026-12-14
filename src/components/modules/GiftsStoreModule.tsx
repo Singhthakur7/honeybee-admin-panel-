@@ -694,91 +694,159 @@ export function GiftsStoreModule({ onPreviewImage }: GiftsStoreModuleProps) {
                 Verified Green Tick, or Ranking Boosts using the form.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[660px] border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-500">
-                      <th className="px-5 py-3">Item</th>
-                      <th className="px-4 py-3">Category &amp; Role</th>
-                      <th className="px-4 py-3">Price / Duration</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-5 py-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/[0.06] text-sm">
-                    {storeItems.map((item) => (
-                      <tr key={item.id} className="hover:bg-white/[0.02]">
-                        <td className="px-5 py-3.5">
-                          <div className="flex items-center gap-3">
-                            {item.imageUrl ? (
-                              <img
-                                src={item.imageUrl}
-                                alt={item.name}
-                                referrerPolicy="no-referrer"
-                                onClick={() =>
-                                  onPreviewImage({ url: item.imageUrl, caption: item.name })
-                                }
-                                className="h-10 w-10 rounded-lg object-cover cursor-pointer border border-white/[0.08]"
-                              />
-                            ) : (
-                              <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/[0.08] bg-[#09090B] text-amber-400">
-                                <ShoppingBag className="h-4 w-4" />
-                              </div>
-                            )}
-                            <div>
-                              <p className="font-medium text-zinc-100">{item.name}</p>
-                              <p className="font-mono text-[11px] text-zinc-500">{item.id}</p>
+              <>
+                {/* Mobile Stacked Cards (< 768px) */}
+                <div className="divide-y divide-white/[0.06] md:hidden">
+                  {storeItems.map((item) => (
+                    <div key={item.id} className="space-y-3 p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {item.imageUrl ? (
+                            <img
+                              src={item.imageUrl}
+                              alt={item.name}
+                              referrerPolicy="no-referrer"
+                              onClick={() =>
+                                onPreviewImage({ url: item.imageUrl, caption: item.name })
+                              }
+                              className="h-11 w-11 rounded-xl object-cover cursor-pointer border border-white/[0.08]"
+                            />
+                          ) : (
+                            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/[0.08] bg-[#09090B] text-amber-400">
+                              <ShoppingBag className="h-4 w-4" />
                             </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-zinc-100">{item.name}</p>
+                            <p className="text-xs text-zinc-400">
+                              {STORE_TYPE_LABELS[item.type]} · {ROLE_LABELS[item.forRole]}
+                            </p>
                           </div>
-                        </td>
-                        <td className="px-4 py-3.5 text-xs">
-                          <p className="font-medium text-zinc-200">{STORE_TYPE_LABELS[item.type]}</p>
-                          <p className="text-zinc-500">{ROLE_LABELS[item.forRole]}</p>
-                        </td>
-                        <td className="px-4 py-3.5 font-mono text-xs tabular-nums">
-                          <span className="font-semibold text-amber-400">
-                            {formatNumber(item.coinPrice)} coins
-                          </span>
-                          <span className="text-zinc-500"> · {item.durationDays}d</span>
-                        </td>
-                        <td className="px-4 py-3.5">
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void saveStoreItem({ ...item, isActive: !item.isActive })}
+                          className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                            item.isActive
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : 'bg-zinc-800 text-zinc-400'
+                          }`}
+                        >
+                          {item.isActive ? 'Active' : 'Hidden'}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="font-mono text-xs font-semibold text-amber-400 tabular-nums">
+                          {formatNumber(item.coinPrice)} coins · {item.durationDays}d
+                        </span>
+                        <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => void saveStoreItem({ ...item, isActive: !item.isActive })}
-                            className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
-                              item.isActive
-                                ? 'bg-emerald-500/12 text-emerald-400'
-                                : 'bg-zinc-800 text-zinc-400'
-                            }`}
+                            onClick={() => handleEditStoreItem(item)}
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#09090B] px-3 py-1.5 text-xs font-medium text-zinc-200"
                           >
-                            {item.isActive ? 'Active' : 'Hidden'}
+                            <Edit3 className="h-3.5 w-3.5 text-amber-400" />
+                            Edit
                           </button>
-                        </td>
-                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleEditStoreItem(item)}
-                              aria-label={`Edit ${item.name}`}
-                              className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-amber-400"
-                            >
-                              <Edit3 className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteItem(item)}
-                              aria-label={`Delete ${item.name}`}
-                              className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-rose-400"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </td>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteItem(item)}
+                            aria-label={`Delete ${item.name}`}
+                            className="flex h-10 w-10 items-center justify-center rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-400"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table (>= 768px) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-400">
+                        <th className="px-5 py-3">Item</th>
+                        <th className="px-4 py-3">Category &amp; Role</th>
+                        <th className="px-4 py-3">Price / Duration</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-5 py-3 text-right">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.06] text-sm">
+                      {storeItems.map((item) => (
+                        <tr key={item.id} className="hover:bg-white/[0.02]">
+                          <td className="px-5 py-3.5">
+                            <div className="flex items-center gap-3">
+                              {item.imageUrl ? (
+                                <img
+                                  src={item.imageUrl}
+                                  alt={item.name}
+                                  referrerPolicy="no-referrer"
+                                  onClick={() =>
+                                    onPreviewImage({ url: item.imageUrl, caption: item.name })
+                                  }
+                                  className="h-10 w-10 rounded-lg object-cover cursor-pointer border border-white/[0.08]"
+                                />
+                              ) : (
+                                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/[0.08] bg-[#09090B] text-amber-400">
+                                  <ShoppingBag className="h-4 w-4" />
+                                </div>
+                              )}
+                              <p className="font-medium text-zinc-100">{item.name}</p>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5 text-xs">
+                            <p className="font-medium text-zinc-200">{STORE_TYPE_LABELS[item.type]}</p>
+                            <p className="text-zinc-500">{ROLE_LABELS[item.forRole]}</p>
+                          </td>
+                          <td className="px-4 py-3.5 font-mono text-xs tabular-nums">
+                            <span className="font-semibold text-amber-400">
+                              {formatNumber(item.coinPrice)} coins
+                            </span>
+                            <span className="text-zinc-500"> · {item.durationDays}d</span>
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <button
+                              type="button"
+                              onClick={() => void saveStoreItem({ ...item, isActive: !item.isActive })}
+                              className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                                item.isActive
+                                  ? 'bg-emerald-500/12 text-emerald-400'
+                                  : 'bg-zinc-800 text-zinc-400'
+                              }`}
+                            >
+                              {item.isActive ? 'Active' : 'Hidden'}
+                            </button>
+                          </td>
+                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleEditStoreItem(item)}
+                                aria-label={`Edit ${item.name}`}
+                                className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-amber-400"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteItem(item)}
+                                aria-label={`Delete ${item.name}`}
+                                className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
         </div>

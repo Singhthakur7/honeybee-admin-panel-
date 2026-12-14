@@ -74,13 +74,18 @@ export function parseTimestamp(value: unknown): number | null {
 export function formatTimestamp(ts: number | null): string {
   if (!ts) return 'Unknown';
   try {
-    return new Intl.DateTimeFormat('en-US', {
-      month: 'short',
+    const date = new Date(ts);
+    const datePart = new Intl.DateTimeFormat('en-GB', {
       day: 'numeric',
+      month: 'short',
       year: 'numeric',
-      hour: '2-digit',
+    }).format(date);
+    const timePart = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
       minute: '2-digit',
-    }).format(new Date(ts));
+      hour12: true,
+    }).format(date);
+    return `${datePart}, ${timePart}`;
   } catch {
     return 'Unknown';
   }

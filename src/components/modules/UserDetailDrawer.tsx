@@ -295,9 +295,9 @@ export function UserDetailDrawer({
   const copyUid = async () => {
     try {
       await navigator.clipboard.writeText(user.uid);
-      toast('info', 'UID copied', user.uid);
+      toast('info', 'Account ID copied', user.uid);
     } catch {
-      toast('error', 'Failed to copy UID');
+      toast('error', 'Failed to copy Account ID');
     }
   };
 
@@ -309,9 +309,9 @@ export function UserDetailDrawer({
         aria-modal="true"
         aria-label={`User details for ${user.name}`}
       >
-        <div className="flex h-full w-full max-w-xl flex-col border-l border-white/[0.08] bg-[#0D0D11] shadow-2xl">
+        <div className="flex h-[100dvh] w-full max-w-xl flex-col border-l border-white/[0.08] bg-[#0D0D11] shadow-2xl">
           {/* Header */}
-          <div className="flex items-center justify-between gap-4 border-b border-white/[0.08] px-6 py-4">
+          <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-4 sm:px-6 py-4">
             <div className="flex items-center gap-3 min-w-0">
               <UserAvatar
                 src={user.avatar}
@@ -344,7 +344,7 @@ export function UserDetailDrawer({
                     onClick={() => void copyUid()}
                     className="inline-flex items-center gap-1 font-mono text-zinc-400 hover:text-amber-400"
                   >
-                    <span className="truncate max-w-[160px]">{user.uid}</span>
+                    <span className="truncate max-w-[140px] sm:max-w-[180px]">{user.uid}</span>
                     <Copy className="h-3 w-3 shrink-0" />
                   </button>
                   <span aria-hidden="true">·</span>
@@ -355,20 +355,20 @@ export function UserDetailDrawer({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close user drawer"
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
           </div>
 
           {/* Scrollable Body */}
-          <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+          <div className="flex-1 space-y-6 overflow-y-auto px-4 sm:px-6 py-5 pb-10">
             {/* Avatar Upload + Meta */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-5">
               <div className="text-xs text-zinc-400 space-y-1">
@@ -916,7 +916,7 @@ export function UserDetailDrawer({
                   type="text"
                   value={banReason}
                   onChange={(e) => setBanReason(e.target.value)}
-                  placeholder="Optional reason saved to banReason"
+                  placeholder="Optional reason for restricting this account"
                   className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
                 />
               </div>

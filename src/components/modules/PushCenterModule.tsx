@@ -282,9 +282,8 @@ export function PushCenterModule() {
         <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3.5 text-xs text-amber-200">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
           <p className="leading-relaxed">
-            Configure <span className="font-mono font-semibold">ONESIGNAL_REST_API_KEY</span> in
-            your server environment secrets to dispatch live pushes. The key stays strictly on the
-            server and is never exposed in browser code.
+            Push delivery is not yet connected on this server. Once your push service credentials
+            are configured on the server, notifications will be sent immediately to app users.
           </p>
         </div>
       )}
@@ -604,55 +603,93 @@ export function PushCenterModule() {
             No push notifications have been dispatched from this panel yet.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[740px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-500">
-                  <th className="px-5 py-3">Campaign</th>
-                  <th className="px-4 py-3">Target</th>
-                  <th className="px-4 py-3">Delivery</th>
-                  <th className="px-4 py-3">Sent At</th>
-                  <th className="px-5 py-3 text-right">Remove</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.06] text-sm">
-                {notifications.map((n) => (
-                  <tr key={n.id} className="hover:bg-white/[0.02]">
-                    <td className="px-5 py-3 max-w-sm">
-                      <p className="font-medium text-zinc-100 truncate">{n.title}</p>
-                      <p className="text-xs text-zinc-400 truncate">{n.message}</p>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-zinc-300">{n.targetLabel}</td>
-                    <td className="px-4 py-3 text-xs whitespace-nowrap">
-                      {n.status === 'sent' ? (
-                        <span className="text-emerald-400 font-medium">
-                          Sent
-                          {n.recipients !== null ? ` · ${n.recipients} recipients` : ''}
-                        </span>
-                      ) : (
-                        <span className="text-rose-400 font-medium" title={n.error}>
-                          Failed{n.error ? ` · ${n.error.slice(0, 42)}` : ''}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-zinc-500 tabular-nums whitespace-nowrap">
-                      {formatTimestamp(n.timestamp)}
-                    </td>
-                    <td className="px-5 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => void deleteNotificationLog(n.id)}
-                        aria-label="Delete notification record"
-                        className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </td>
+          <>
+            {/* Mobile Stacked Cards (< 768px) */}
+            <div className="divide-y divide-white/[0.06] md:hidden">
+              {notifications.map((n) => (
+                <div key={n.id} className="space-y-2.5 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-zinc-100">{n.title}</p>
+                      <p className="mt-0.5 text-xs text-zinc-400 line-clamp-2">{n.message}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void deleteNotificationLog(n.id)}
+                      aria-label="Delete notification record"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#09090B] text-zinc-400 hover:text-rose-400"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-zinc-300">{n.targetLabel}</span>
+                    {n.status === 'sent' ? (
+                      <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-300">
+                        Sent{n.recipients !== null ? ` · ${n.recipients}` : ''}
+                      </span>
+                    ) : (
+                      <span className="rounded-md bg-rose-500/15 px-2 py-0.5 font-semibold text-rose-300">
+                        Failed
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-zinc-500 tabular-nums">
+                    {formatTimestamp(n.timestamp)}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table (>= 768px) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-400">
+                    <th className="px-5 py-3">Notification</th>
+                    <th className="px-4 py-3">Audience</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Sent On</th>
+                    <th className="px-5 py-3 text-right">Remove</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06] text-sm">
+                  {notifications.map((n) => (
+                    <tr key={n.id} className="hover:bg-white/[0.02]">
+                      <td className="px-5 py-3 max-w-sm">
+                        <p className="font-medium text-zinc-100 truncate">{n.title}</p>
+                        <p className="text-xs text-zinc-400 truncate">{n.message}</p>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-zinc-300">{n.targetLabel}</td>
+                      <td className="px-4 py-3 text-xs whitespace-nowrap">
+                        {n.status === 'sent' ? (
+                          <span className="text-emerald-400 font-medium">
+                            Sent
+                            {n.recipients !== null ? ` · ${n.recipients} recipients` : ''}
+                          </span>
+                        ) : (
+                          <span className="text-rose-400 font-medium">Not Delivered</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-zinc-400 tabular-nums whitespace-nowrap">
+                        {formatTimestamp(n.timestamp)}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => void deleteNotificationLog(n.id)}
+                          aria-label="Delete notification record"
+                          className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     </div>

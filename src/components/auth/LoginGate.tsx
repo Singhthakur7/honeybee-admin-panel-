@@ -27,31 +27,31 @@ export function LoginGate() {
     try {
       await login(email.trim(), password.trim(), remember);
     } catch (err) {
-      setError(toSafeErrorMessage(err, 'Sign in failed.'));
+      setError(toSafeErrorMessage(err, 'Sign in failed. Please check your email and password.'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#09090B] px-4 py-12">
+    <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#090B10] px-4 py-10">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-0 left-1/2 h-[420px] w-[680px] -translate-x-1/2 rounded-full bg-amber-500/[0.07] blur-[120px]"
+        className="pointer-events-none absolute top-0 left-1/2 h-[380px] w-[620px] -translate-x-1/2 rounded-full bg-amber-500/[0.08] blur-[120px]"
       />
 
-      <div className="relative w-full max-w-md rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-8 shadow-2xl backdrop-blur-xl">
+      <div className="relative w-full max-w-md rounded-3xl border border-white/[0.08] bg-[#121216]/90 p-6 sm:p-8 shadow-2xl backdrop-blur-xl">
         <div className="flex items-center gap-3.5">
           <BrandMark className="h-12 w-12 shrink-0" />
           <div>
             <h1 className="font-display text-xl font-bold tracking-tight text-zinc-100">
               {runtimeConfig.brandName} Admin
             </h1>
-            <p className="text-xs text-zinc-400">Operations &amp; Moderation Console</p>
+            <p className="text-xs text-zinc-400">Management &amp; Moderation Dashboard</p>
           </div>
         </div>
 
-        <div className="mt-7 border-t border-white/[0.06] pt-6">
+        <div className="mt-6 border-t border-white/[0.07] pt-6">
           {initializing ? (
             <div className="space-y-4 py-4">
               <div className="h-4 w-36 animate-pulse rounded bg-white/[0.06]" />
@@ -65,8 +65,7 @@ export function LoginGate() {
                   Admin Sign In
                 </h2>
                 <p className="mt-1 text-sm text-zinc-400 leading-relaxed">
-                  Sign in with your {runtimeConfig.brandName} administrator account to access live
-                  data.
+                  Sign in with your {runtimeConfig.brandName} administrator account to continue.
                 </p>
               </div>
 
@@ -91,7 +90,7 @@ export function LoginGate() {
                         setEmail(e.target.value);
                       }}
                       placeholder={runtimeConfig.adminEmail}
-                      className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] py-2.5 pl-10 pr-4 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
+                      className="min-h-[46px] w-full rounded-xl border border-white/[0.08] bg-[#09090B] py-2.5 pl-10 pr-4 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -113,31 +112,31 @@ export function LoginGate() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Enter admin password"
-                      className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] py-2.5 pl-10 pr-11 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
+                      className="min-h-[46px] w-full rounded-xl border border-white/[0.08] bg-[#09090B] py-2.5 pl-10 pr-12 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-500 hover:text-zinc-300"
+                      className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-300"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
                 </div>
 
-                <label className="inline-flex items-center gap-2.5 text-xs text-zinc-300 cursor-pointer select-none">
+                <label className="inline-flex min-h-[40px] items-center gap-2.5 text-xs text-zinc-300 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={remember}
                     onChange={(e) => setRemember(e.target.checked)}
                     className="h-4 w-4 rounded border-white/20 bg-[#09090B] accent-amber-500"
                   />
-                  Remember session across page refreshes
+                  Keep me signed in
                 </label>
 
                 {error && (
-                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300 leading-relaxed">
+                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300 leading-relaxed">
                     {error}
                   </div>
                 )}
@@ -145,7 +144,7 @@ export function LoginGate() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="mt-2 w-full rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-amber-400 transition-colors disabled:opacity-50"
+                  className="mt-2 min-h-[48px] w-full rounded-xl bg-amber-500 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-amber-400 transition-colors disabled:opacity-50"
                 >
                   {submitting ? 'Signing in...' : 'Sign In'}
                 </button>

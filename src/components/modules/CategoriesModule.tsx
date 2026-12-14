@@ -287,104 +287,174 @@ export function CategoriesModule(_props: CategoriesModuleProps) {
               </button>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-500">
-                    <th className="px-5 py-3">Order</th>
-                    <th className="px-4 py-3">Category</th>
-                    <th className="px-4 py-3">Subtitle</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-5 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.06] text-sm">
-                  {categories.map((cat, idx) => (
-                    <tr key={cat.id} className="hover:bg-white/[0.02]">
-                      <td className="px-5 py-3.5 font-mono text-xs text-zinc-400 tabular-nums">
-                        <div className="inline-flex items-center gap-1.5">
-                          <span>#{cat.sortOrder}</span>
-                          <div className="inline-flex items-center gap-0.5">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => void handleMoveCategory(idx, -1)}
-                              aria-label={`Move ${cat.name} up`}
-                              className="rounded p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200 disabled:opacity-30"
-                            >
-                              <ArrowUp className="h-3 w-3" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === categories.length - 1}
-                              onClick={() => void handleMoveCategory(idx, 1)}
-                              aria-label={`Move ${cat.name} down`}
-                              className="rounded p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200 disabled:opacity-30"
-                            >
-                              <ArrowDown className="h-3 w-3" />
-                            </button>
-                          </div>
+            <>
+              {/* Mobile Stacked Cards (< 768px) */}
+              <div className="divide-y divide-white/[0.06] md:hidden">
+                {categories.map((cat, idx) => (
+                  <div key={cat.id} className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-xl leading-none" aria-hidden="true">
+                          {cat.emoji}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-zinc-100">{cat.name}</p>
+                          <p className="truncate text-xs text-zinc-400">
+                            {cat.subtitle || 'No subtitle'}
+                          </p>
                         </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <span className="text-lg leading-none" aria-hidden="true">
-                            {cat.emoji}
-                          </span>
-                          <div>
-                            <p className="font-medium text-zinc-100">{cat.name}</p>
-                            <p className="font-mono text-[11px] text-zinc-500">{cat.id}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-zinc-400 max-w-xs truncate">
-                        {cat.subtitle || '—'}
-                      </td>
-                      <td className="px-4 py-3.5">
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={cat.isActive}
+                        onClick={() => void handleToggleActive(cat)}
+                        className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                          cat.isActive
+                            ? 'bg-emerald-500/15 text-emerald-300'
+                            : 'bg-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        {cat.isActive ? 'Active' : 'Hidden'}
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <div className="inline-flex items-center gap-1 text-xs text-zinc-400">
+                        <span className="font-mono tabular-nums">#{cat.sortOrder}</span>
                         <button
                           type="button"
-                          role="switch"
-                          aria-checked={cat.isActive}
-                          onClick={() => void handleToggleActive(cat)}
-                          className={`inline-flex items-center gap-2 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                            cat.isActive
-                              ? 'bg-emerald-500/12 text-emerald-400'
-                              : 'bg-zinc-800 text-zinc-400'
-                          }`}
+                          disabled={idx === 0}
+                          onClick={() => void handleMoveCategory(idx, -1)}
+                          aria-label={`Move ${cat.name} up`}
+                          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-[#09090B] text-zinc-300 disabled:opacity-30"
                         >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              cat.isActive ? 'bg-emerald-400' : 'bg-zinc-500'
-                            }`}
-                          />
-                          {cat.isActive ? 'Active' : 'Hidden'}
+                          <ArrowUp className="h-4 w-4" />
                         </button>
-                      </td>
-                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleEdit(cat)}
-                            aria-label={`Edit ${cat.name}`}
-                            className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-amber-400"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete(cat)}
-                            aria-label={`Delete ${cat.name}`}
-                            className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-rose-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
+                        <button
+                          type="button"
+                          disabled={idx === categories.length - 1}
+                          onClick={() => void handleMoveCategory(idx, 1)}
+                          aria-label={`Move ${cat.name} down`}
+                          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-[#09090B] text-zinc-300 disabled:opacity-30"
+                        >
+                          <ArrowDown className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(cat)}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#09090B] px-3 py-1.5 text-xs font-medium text-zinc-200"
+                        >
+                          <Edit3 className="h-3.5 w-3.5 text-amber-400" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(cat)}
+                          aria-label={`Delete ${cat.name}`}
+                          className="flex h-10 w-10 items-center justify-center rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-400"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table (>= 768px) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-white/[0.08] text-xs font-medium text-zinc-400">
+                      <th className="px-5 py-3">Order</th>
+                      <th className="px-4 py-3">Category</th>
+                      <th className="px-4 py-3">Subtitle</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-5 py-3 text-right">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06] text-sm">
+                    {categories.map((cat, idx) => (
+                      <tr key={cat.id} className="hover:bg-white/[0.02]">
+                        <td className="px-5 py-3.5 font-mono text-xs text-zinc-400 tabular-nums">
+                          <div className="inline-flex items-center gap-1.5">
+                            <span>#{cat.sortOrder}</span>
+                            <div className="inline-flex items-center gap-0.5">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => void handleMoveCategory(idx, -1)}
+                                aria-label={`Move ${cat.name} up`}
+                                className="rounded p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200 disabled:opacity-30"
+                              >
+                                <ArrowUp className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === categories.length - 1}
+                                onClick={() => void handleMoveCategory(idx, 1)}
+                                aria-label={`Move ${cat.name} down`}
+                                className="rounded p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200 disabled:opacity-30"
+                              >
+                                <ArrowDown className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center gap-2.5">
+                            <span className="text-lg leading-none" aria-hidden="true">
+                              {cat.emoji}
+                            </span>
+                            <p className="font-medium text-zinc-100">{cat.name}</p>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5 text-xs text-zinc-400 max-w-xs truncate">
+                          {cat.subtitle || '—'}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={cat.isActive}
+                            onClick={() => void handleToggleActive(cat)}
+                            className={`inline-flex items-center gap-2 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                              cat.isActive
+                                ? 'bg-emerald-500/12 text-emerald-400'
+                                : 'bg-zinc-800 text-zinc-400'
+                            }`}
+                          >
+                            {cat.isActive ? 'Active' : 'Hidden'}
+                          </button>
+                        </td>
+                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleEdit(cat)}
+                              aria-label={`Edit ${cat.name}`}
+                              className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-amber-400"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete(cat)}
+                              aria-label={`Delete ${cat.name}`}
+                              className="rounded-lg border border-white/[0.08] bg-zinc-900 p-1.5 text-zinc-400 hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       </div>
