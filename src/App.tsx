@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { LoginGate } from './components/auth/LoginGate';
 import { AdminShell } from './components/layout/AdminShell';
 import { AiChatbotsModule } from './components/modules/AiChatbotsModule';
+import { AppUpdateModule } from './components/modules/AppUpdateModule';
 import { CallsModule } from './components/modules/CallsModule';
 import { CategoriesModule } from './components/modules/CategoriesModule';
 import { ChatsModule } from './components/modules/ChatsModule';
@@ -119,6 +120,7 @@ function AdminWorkspace() {
           />
         )}
         {activeModule === 'push' && <PushCenterModule />}
+        {activeModule === 'appUpdate' && <AppUpdateModule />}
         {activeModule === 'dbExplorer' && (
           <DbExplorerModule onOpenRawJson={setRawJsonTarget} />
         )}

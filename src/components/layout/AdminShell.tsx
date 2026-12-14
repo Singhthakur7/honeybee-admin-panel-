@@ -18,6 +18,7 @@ import {
   Moon,
   PhoneCall,
   Settings,
+  Smartphone,
   Sun,
   Tags,
   TrendingUp,
@@ -62,6 +63,7 @@ const MODULE_TITLES: Record<ModuleKey, string> = {
   calls: 'Voice & Video Call History',
   media: 'In-App Promo Banners & Media Gallery',
   push: 'Send App Push Notifications',
+  appUpdate: 'App Update (APK Release)',
   dbExplorer: 'Database Backup & Technical Inspector',
   settings: 'App Settings, Theme & Rules',
 };
@@ -192,6 +194,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
     {
       groupLabel: 'App Controls & Settings',
       items: [
+        { key: 'appUpdate', label: 'App Update (APK Release)', icon: Smartphone },
         { key: 'push', label: 'Send App Notifications', icon: Bell },
         { key: 'media', label: 'Promo Banners & Ads', icon: ImageIcon, count: appConfig.banners.length },
         { key: 'categories', label: 'Room Categories', icon: Tags, count: appConfig.categories.length },

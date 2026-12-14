@@ -44,3 +44,80 @@ export async function uploadImageToCloudinary(file: File): Promise<CloudinaryUpl
     height: typeof data.height === 'number' ? data.height : 0,
   };
 }
+
+export interface CloudinaryRawUploadResult {
+  secureUrl: string;
+  publicId: string;
+  bytes: number;
+  originalFilename: string;
+}
+
+export function uploadApkToCloudinary(
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<CloudinaryRawUploadResult> {
+  const { cloudinary } = getRuntimeConfig();
+  const rawEndpoint = `https://api.cloudinary.com/v1_1/${cloudinary.cloudName}/raw/upload`;
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('upload_preset', cloudinary.uploadPreset);
+
+  return new Promise<CloudinaryRawUploadResult>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', rawEndpoint, true);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        const pct = Math.min(100, Math.max(0, Math.round((event.loaded / event.total) * 100)));
+        onProgress?.(pct);
+      }
+    };
+
+    xhr.onload = () => {
+      let data: Record<string, unknown> = {};
+      try {
+        data = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
+      } catch {
+        data = {};
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300 && typeof data.secure_url === 'string') {
+        onProgress?.(100);
+        resolve({
+          secureUrl: data.secure_url,
+          publicId: typeof data.public_id === 'string' ? data.public_id : '',
+          bytes: typeof data.bytes === 'number' ? data.bytes : file.size,
+          originalFilename:
+            typeof data.original_filename === 'string' ? data.original_filename : file.name,
+        });
+        return;
+      }
+
+      const errObj = data.error as Record<string, unknown> | undefined;
+      const cloudinaryMessage =
+        errObj && typeof errObj.message === 'string' ? errObj.message : null;
+      reject(
+        new Error(
+          cloudinaryMessage ||
+            `Cloudinary raw upload failed (HTTP ${xhr.status}). Check file size or unsigned upload preset settings.`
+        )
+      );
+    };
+
+    xhr.onerror = () => {
+      reject(
+        new Error(
+          'Network error while uploading APK to Cloudinary. Please check your connection or paste a direct APK URL.'
+        )
+      );
+    };
+
+    xhr.onabort = () => {
+      reject(new Error('APK upload was cancelled.'));
+    };
+
+    xhr.send(formData);
+  });
+}
+

@@ -12,6 +12,7 @@ export type ModuleKey =
   | 'calls'
   | 'media'
   | 'push'
+  | 'appUpdate'
   | 'dbExplorer'
   | 'settings';
 
@@ -529,3 +530,17 @@ export interface RawNodeMap {
   rechargeRequests: unknown;
   hostDutyLogs: unknown;
 }
+
+export interface AppUpdateRelease {
+  versionCode: number;
+  versionName: string;
+  apkUrl: string;
+  releaseNotes: string;
+  forceUpdate: boolean;
+  updatedAt: number;
+}
+
+export interface AppUpdateHistoryItem extends AppUpdateRelease {
+  id: string;
+}
+
