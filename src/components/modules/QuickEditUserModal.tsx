@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ExternalLink, Save, X } from 'lucide-react';
+import { BadgeCheck, Bot, Crown, ExternalLink, Save, X } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
 import type { NormalizedUser } from '../../types/honybee';
@@ -14,8 +14,47 @@ export function getUserRawString(raw: Record<string, unknown>, keys: string[]): 
     if (typeof val === 'string' && val.trim().length > 0) {
       return val.trim();
     }
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      return String(val);
+    }
   }
   return '';
+}
+
+export function getUserPhone(user: NormalizedUser): string {
+  if (user.phone && user.phone.trim()) return user.phone.trim();
+  return getUserRawString(user.raw, [
+    'phone',
+    'mobile',
+    'phoneNumber',
+    'contactNumber',
+    'mobileNumber',
+    'contact',
+  ]);
+}
+
+export function getUserEmail(user: NormalizedUser): string {
+  if (user.email && user.email.trim()) return user.email.trim();
+  return getUserRawString(user.raw, ['email', 'emailAddress', 'userEmail']);
+}
+
+export function getUserGreenTick(user: NormalizedUser): boolean {
+  return Boolean(
+    user.isVerified ||
+      user.isVerifiedHost ||
+      user.raw.verified ||
+      user.raw.verifiedHost ||
+      user.raw.greenTick
+  );
+}
+
+export function getUserAiCompanion(user: NormalizedUser): boolean {
+  return Boolean(
+    user.isAiBot ||
+      user.raw.isAiCompanion ||
+      user.aiAvatarEnabled ||
+      user.aiAvatarMode === 'auto'
+  );
 }
 
 export function getUserStatus(user: NormalizedUser): StandardizedUserStatus {
@@ -34,12 +73,22 @@ interface QuickEditUserModalProps {
   user: NormalizedUser | null;
   onClose: () => void;
   onOpenFullDrawer: (uid: string) => void;
+  onSavedOptimistic?: (
+    uid: string,
+    patch: {
+      status: StandardizedUserStatus;
+      isHost: boolean;
+      isVerified: boolean;
+      isAiCompanion: boolean;
+    }
+  ) => void;
 }
 
 export function QuickEditUserModal({
   user,
   onClose,
   onOpenFullDrawer,
+  onSavedOptimistic,
 }: QuickEditUserModalProps) {
   const { updateUserProfile, adjustUserCoins } = useFirebaseData();
   const { toast } = useToast();
@@ -48,6 +97,8 @@ export function QuickEditUserModal({
   const [nickname, setNickname] = useState('');
   const [city, setCity] = useState('');
   const [role, setRole] = useState<'user' | 'host'>('user');
+  const [greenTick, setGreenTick] = useState(false);
+  const [aiCompanion, setAiCompanion] = useState(false);
   const [coinsInput, setCoinsInput] = useState('0');
   const [earnedCoinsInput, setEarnedCoinsInput] = useState('0');
   const [incomeInrInput, setIncomeInrInput] = useState('0');
@@ -60,6 +111,8 @@ export function QuickEditUserModal({
     setNickname(getUserRawString(user.raw, ['nickname', 'nickName', 'username', 'handle']));
     setCity(getUserRawString(user.raw, ['city', 'location', 'town', 'state']));
     setRole(user.isHost || user.isVerifiedHost ? 'host' : 'user');
+    setGreenTick(getUserGreenTick(user));
+    setAiCompanion(getUserAiCompanion(user));
     setCoinsInput(String(Math.round(user.coins || 0)));
     setEarnedCoinsInput(String(Math.round(user.hostEarnedCoins || 0)));
     setIncomeInrInput(String(Math.round(user.hostWalletInr || user.referralEarnedInr || 0)));
@@ -105,6 +158,15 @@ export function QuickEditUserModal({
         city: city.trim(),
         role: nextIsHost ? 'host' : 'user',
         isHost: nextIsHost,
+        isVerified: greenTick,
+        verified: greenTick,
+        isVerifiedHost: greenTick,
+        verifiedHost: greenTick,
+        greenTick,
+        isAiBot: aiCompanion,
+        isAiCompanion: aiCompanion,
+        aiAvatarEnabled: aiCompanion,
+        aiAvatarMode: aiCompanion ? 'auto' : 'manual',
         hostEarnedCoins: nextEarnedCoins,
         hostWalletInr: nextIncomeInr,
         isBanned,
@@ -112,10 +174,15 @@ export function QuickEditUserModal({
         status,
         isActive,
         bannedAt: isBanned ? (user.raw.bannedAt ?? Date.now()) : null,
-        banReason: isBanned
-          ? user.banReason || 'Restricted by admin'
-          : '',
+        banReason: isBanned ? user.banReason || 'Restricted by admin' : '',
       };
+
+      onSavedOptimistic?.(user.uid, {
+        status,
+        isHost: nextIsHost,
+        isVerified: greenTick,
+        isAiCompanion: aiCompanion,
+      });
 
       await updateUserProfile(user.uid, patch);
       toast('success', 'User updated', `Saved changes for ${trimmedName}.`);
@@ -283,6 +350,68 @@ export function QuickEditUserModal({
                 onChange={(e) => setIncomeInrInput(e.target.value)}
                 className="min-h-[42px] w-full rounded-xl border border-white/[0.08] bg-[#090B10] px-3.5 py-2 font-mono text-sm text-emerald-300 tabular-nums focus:border-amber-500/60 focus:outline-none"
               />
+            </div>
+          </div>
+
+          {/* Role, Green Tick & AI Companion Quick Switches */}
+          <div className="space-y-2.5 rounded-2xl border border-white/[0.08] bg-[#090B10] p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              Account Privileges &amp; Services
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => setRole((r) => (r === 'host' ? 'user' : 'host'))}
+                className={`flex min-h-[44px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                  role === 'host'
+                    ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
+                    : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Crown className="h-3.5 w-3.5" />
+                  Host
+                </span>
+                <span className="font-mono text-[10px] uppercase">
+                  {role === 'host' ? 'ON' : 'OFF'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setGreenTick((v) => !v)}
+                className={`flex min-h-[44px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                  greenTick
+                    ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
+                    : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <BadgeCheck className="h-3.5 w-3.5" />
+                  Green Tick
+                </span>
+                <span className="font-mono text-[10px] uppercase">
+                  {greenTick ? 'ON' : 'OFF'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAiCompanion((v) => !v)}
+                className={`flex min-h-[44px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                  aiCompanion
+                    ? 'border-purple-500/45 bg-purple-500/15 text-purple-200'
+                    : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Bot className="h-3.5 w-3.5" />
+                  AI Companion
+                </span>
+                <span className="font-mono text-[10px] uppercase">
+                  {aiCompanion ? 'ON' : 'OFF'}
+                </span>
+              </button>
             </div>
           </div>
 

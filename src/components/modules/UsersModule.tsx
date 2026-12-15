@@ -1,19 +1,25 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   BadgeCheck,
   Ban,
   Bot,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Crown,
   Download,
   Edit3,
+  LayoutGrid,
+  List,
+  Mail,
+  Phone,
   Search,
-  ShieldCheck,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { useToast } from '../../context/ToastContext';
@@ -23,14 +29,35 @@ import { toSafeErrorMessage } from '../../utils/apiError';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { UserAvatar } from '../ui/UserAvatar';
 import {
+  getUserAiCompanion,
+  getUserEmail,
+  getUserGreenTick,
+  getUserPhone,
   getUserRawString,
   getUserStatus,
   QuickEditUserModal,
+  type StandardizedUserStatus,
 } from './QuickEditUserModal';
 import { UserDetailDrawer } from './UserDetailDrawer';
 
 type UserFilter = 'all' | 'active' | 'hosts' | 'bannedInactive';
 type PageSizeOption = 25 | 50 | 100;
+type UsersViewMode = 'list' | 'cards';
+
+const USERS_VIEW_STORAGE_KEY = 'honeybee_admin_users_view_mode_v1';
+
+interface OptimisticUserOverride {
+  status?: StandardizedUserStatus;
+  isHost?: boolean;
+  isVerified?: boolean;
+  isAiCompanion?: boolean;
+}
+
+interface ServicesPopoverState {
+  uid: string;
+  top: number;
+  left: number;
+}
 
 interface UsersModuleProps {
   initialInspectUid?: string | null;
@@ -65,20 +92,54 @@ export function UsersModule({
   onOpenRawJson,
   onPreviewImage,
 }: UsersModuleProps) {
-  const { users, userMap, hostWithdrawals, loading, setUserBanState, deleteUser } =
-    useFirebaseData();
+  const {
+    users,
+    userMap,
+    hostWithdrawals,
+    loading,
+    updateUserProfile,
+    setUserBanState,
+    deleteUser,
+  } = useFirebaseData();
   const { toast } = useToast();
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<UserFilter>('all');
   const [pageSize, setPageSize] = useState<PageSizeOption>(25);
   const [page, setPage] = useState(1);
+  const [viewMode, setViewMode] = useState<UsersViewMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(USERS_VIEW_STORAGE_KEY);
+      return saved === 'cards' ? 'cards' : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(USERS_VIEW_STORAGE_KEY, viewMode);
+    } catch {
+      // Ignore storage quota or privacy mode restrictions
+    }
+  }, [viewMode]);
 
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [editingUid, setEditingUid] = useState<string | null>(null);
   const [banConfirmUser, setBanConfirmUser] = useState<NormalizedUser | null>(null);
   const [deleteConfirmUser, setDeleteConfirmUser] = useState<NormalizedUser | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+
+  // Instant optimistic local state for 0ms UI feedback synced with Firebase RTDB
+  const [deletedUids, setDeletedUids] = useState<Set<string>>(() => new Set());
+  const [optimisticOverrides, setOptimisticOverrides] = useState<
+    Record<string, OptimisticUserOverride>
+  >({});
+
+  // Floating inline Services popover (Host / Green Tick / AI Companion)
+  const [servicesPopover, setServicesPopover] = useState<ServicesPopoverState | null>(null);
+  const [serviceBusyKey, setServiceBusyKey] = useState<string | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (initialInspectUid) {
@@ -92,8 +153,100 @@ export function UsersModule({
     setPage(1);
   }, [query, filter, pageSize]);
 
-  const selectedUser: NormalizedUser | null = selectedUid ? userMap.get(selectedUid) ?? null : null;
-  const editingUser: NormalizedUser | null = editingUid ? userMap.get(editingUid) ?? null : null;
+  // Reconcile optimistic overrides once Firebase RTDB live snapshot matches
+  useEffect(() => {
+    setOptimisticOverrides((prev) => {
+      const entries = Object.entries(prev);
+      if (entries.length === 0) return prev;
+      let changed = false;
+      const next: Record<string, OptimisticUserOverride> = {};
+
+      for (const [uid, override] of entries) {
+        const live = userMap.get(uid);
+        if (!live) {
+          changed = true;
+          continue;
+        }
+        const remaining: OptimisticUserOverride = {};
+        if (override.status !== undefined && getUserStatus(live) !== override.status) {
+          remaining.status = override.status;
+        }
+        if (
+          override.isHost !== undefined &&
+          Boolean(live.isHost || live.isVerifiedHost) !== override.isHost
+        ) {
+          remaining.isHost = override.isHost;
+        }
+        if (override.isVerified !== undefined && getUserGreenTick(live) !== override.isVerified) {
+          remaining.isVerified = override.isVerified;
+        }
+        if (
+          override.isAiCompanion !== undefined &&
+          getUserAiCompanion(live) !== override.isAiCompanion
+        ) {
+          remaining.isAiCompanion = override.isAiCompanion;
+        }
+        if (Object.keys(remaining).length > 0) {
+          next[uid] = remaining;
+          if (Object.keys(remaining).length !== Object.keys(override).length) {
+            changed = true;
+          }
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [userMap]);
+
+  // Close inline services popover on outside click, scroll, resize, or Escape
+  useEffect(() => {
+    if (!servicesPopover) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setServicesPopover(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setServicesPopover(null);
+    };
+    const handleViewportChange = () => setServicesPopover(null);
+
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleViewportChange);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleViewportChange);
+    };
+  }, [servicesPopover]);
+
+  const effectiveStatus = (user: NormalizedUser): StandardizedUserStatus =>
+    optimisticOverrides[user.uid]?.status ?? getUserStatus(user);
+
+  const effectiveIsHost = (user: NormalizedUser): boolean =>
+    optimisticOverrides[user.uid]?.isHost ?? Boolean(user.isHost || user.isVerifiedHost);
+
+  const effectiveGreenTick = (user: NormalizedUser): boolean =>
+    optimisticOverrides[user.uid]?.isVerified ?? getUserGreenTick(user);
+
+  const effectiveAiCompanion = (user: NormalizedUser): boolean =>
+    optimisticOverrides[user.uid]?.isAiCompanion ?? getUserAiCompanion(user);
+
+  const visibleUsers = useMemo(
+    () => users.filter((u) => !deletedUids.has(u.uid)),
+    [users, deletedUids]
+  );
+
+  const selectedUser: NormalizedUser | null =
+    selectedUid && !deletedUids.has(selectedUid) ? userMap.get(selectedUid) ?? null : null;
+  const editingUser: NormalizedUser | null =
+    editingUid && !deletedUids.has(editingUid) ? userMap.get(editingUid) ?? null : null;
+  const popoverUser: NormalizedUser | null =
+    servicesPopover && !deletedUids.has(servicesPopover.uid)
+      ? userMap.get(servicesPopover.uid) ?? null
+      : null;
 
   // Map paid withdrawals per user ID for fast O(1) lookup
   const withdrawalsByUid = useMemo(() => {
@@ -115,42 +268,44 @@ export function UsersModule({
     let active = 0;
     let hosts = 0;
     let bannedInactive = 0;
-    users.forEach((u) => {
-      const st = getUserStatus(u);
+    visibleUsers.forEach((u) => {
+      const st = effectiveStatus(u);
       if (st === 'active') active += 1;
       else bannedInactive += 1;
-      if (u.isHost || u.isVerifiedHost) hosts += 1;
+      if (effectiveIsHost(u)) hosts += 1;
     });
     return {
-      all: users.length,
+      all: visibleUsers.length,
       active,
       hosts,
       bannedInactive,
     };
-  }, [users]);
+  }, [visibleUsers, optimisticOverrides]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return users.filter((u) => {
-      const st = getUserStatus(u);
+    return visibleUsers.filter((u) => {
+      const st = effectiveStatus(u);
       if (filter === 'active' && st !== 'active') return false;
-      if (filter === 'hosts' && !(u.isHost || u.isVerifiedHost)) return false;
+      if (filter === 'hosts' && !effectiveIsHost(u)) return false;
       if (filter === 'bannedInactive' && st === 'active') return false;
 
       if (!q) return true;
       const nickname = getUserRawString(u.raw, ['nickname', 'nickName', 'username', 'handle']);
       const city = getUserRawString(u.raw, ['city', 'location', 'town']);
+      const email = getUserEmail(u);
+      const phone = getUserPhone(u);
       return (
         u.name.toLowerCase().includes(q) ||
         nickname.toLowerCase().includes(q) ||
         u.uid.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.phone.toLowerCase().includes(q) ||
+        email.toLowerCase().includes(q) ||
+        phone.toLowerCase().includes(q) ||
         u.referralCode.toLowerCase().includes(q) ||
         city.toLowerCase().includes(q)
       );
     });
-  }, [users, query, filter]);
+  }, [visibleUsers, query, filter, optimisticOverrides]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -173,6 +328,130 @@ export function UsersModule({
     }
   };
 
+  const handleOpenServicesPopover = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    uid: string
+  ) => {
+    e.stopPropagation();
+    if (servicesPopover?.uid === uid) {
+      setServicesPopover(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const popoverWidth = 256;
+    const popoverHeight = 232;
+    const margin = 12;
+
+    const left = Math.min(
+      Math.max(margin, rect.left),
+      Math.max(margin, window.innerWidth - popoverWidth - margin)
+    );
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top =
+      spaceBelow >= popoverHeight + margin
+        ? rect.bottom + 6
+        : Math.max(margin, rect.top - popoverHeight - 6);
+
+    setServicesPopover({ uid, top, left });
+  };
+
+  const handleToggleInlineService = async (
+    user: NormalizedUser,
+    kind: 'role' | 'greenTick' | 'aiCompanion'
+  ) => {
+    const busyId = `${user.uid}:${kind}`;
+    setServiceBusyKey(busyId);
+
+    const prevOverride = optimisticOverrides[user.uid];
+
+    if (kind === 'role') {
+      const nextIsHost = !effectiveIsHost(user);
+      setOptimisticOverrides((prev) => ({
+        ...prev,
+        [user.uid]: { ...prev[user.uid], isHost: nextIsHost },
+      }));
+      try {
+        await updateUserProfile(user.uid, {
+          isHost: nextIsHost,
+          role: nextIsHost ? 'host' : 'user',
+        });
+        toast(
+          'success',
+          nextIsHost ? `${user.name} is now a Host` : `${user.name} switched to User`
+        );
+      } catch (err) {
+        setOptimisticOverrides((prev) => ({
+          ...prev,
+          [user.uid]: prevOverride ?? {},
+        }));
+        toast('error', 'Role update failed', toSafeErrorMessage(err));
+      } finally {
+        setServiceBusyKey(null);
+      }
+      return;
+    }
+
+    if (kind === 'greenTick') {
+      const nextVerified = !effectiveGreenTick(user);
+      setOptimisticOverrides((prev) => ({
+        ...prev,
+        [user.uid]: { ...prev[user.uid], isVerified: nextVerified },
+      }));
+      try {
+        await updateUserProfile(user.uid, {
+          isVerified: nextVerified,
+          verified: nextVerified,
+          isVerifiedHost: nextVerified,
+          verifiedHost: nextVerified,
+          greenTick: nextVerified,
+        });
+        toast(
+          'success',
+          nextVerified
+            ? `Green Tick given to ${user.name}`
+            : `Green Tick removed from ${user.name}`
+        );
+      } catch (err) {
+        setOptimisticOverrides((prev) => ({
+          ...prev,
+          [user.uid]: prevOverride ?? {},
+        }));
+        toast('error', 'Green Tick update failed', toSafeErrorMessage(err));
+      } finally {
+        setServiceBusyKey(null);
+      }
+      return;
+    }
+
+    const nextAi = !effectiveAiCompanion(user);
+    setOptimisticOverrides((prev) => ({
+      ...prev,
+      [user.uid]: { ...prev[user.uid], isAiCompanion: nextAi },
+    }));
+    try {
+      await updateUserProfile(user.uid, {
+        isAiBot: nextAi,
+        isAiCompanion: nextAi,
+        aiAvatarEnabled: nextAi,
+        aiAvatarMode: nextAi ? 'auto' : 'manual',
+      });
+      toast(
+        'success',
+        nextAi
+          ? `AI Companion enabled for ${user.name}`
+          : `AI Companion disabled for ${user.name}`
+      );
+    } catch (err) {
+      setOptimisticOverrides((prev) => ({
+        ...prev,
+        [user.uid]: prevOverride ?? {},
+      }));
+      toast('error', 'AI Companion update failed', toSafeErrorMessage(err));
+    } finally {
+      setServiceBusyKey(null);
+    }
+  };
+
   const handleExportExcel = () => {
     if (filtered.length === 0) {
       toast('info', 'No users to export for the current filter');
@@ -182,10 +461,12 @@ export function UsersModule({
     const rows = filtered.map((u, idx) => {
       const nickname = getUserRawString(u.raw, ['nickname', 'nickName', 'username', 'handle']);
       const city = getUserRawString(u.raw, ['city', 'location', 'town', 'state']);
-      const st = getUserStatus(u);
-      const roleLabel =
-        u.isHost || u.isVerifiedHost ? 'Host' : u.isAiBot ? 'AI Companion' : 'User';
-      const contact = [u.phone, u.email].filter(Boolean).join(' / ') || '—';
+      const email = getUserEmail(u);
+      const phone = getUserPhone(u);
+      const st = effectiveStatus(u);
+      const isHostRole = effectiveIsHost(u);
+      const hasGreenTick = effectiveGreenTick(u);
+      const hasAi = effectiveAiCompanion(u);
       const totalIncomeInr = Math.round(
         (u.hostWalletInr || 0) + (u.referralEarnedInr || 0)
       );
@@ -197,9 +478,12 @@ export function UsersModule({
         'User ID': u.uid,
         Name: u.name,
         Nickname: nickname || '—',
-        'Email / Phone': contact,
+        'Email ID': email || '—',
+        'Mobile Number': phone || '—',
         City: city || '—',
-        Role: roleLabel,
+        Role: isHostRole ? 'Host' : 'User',
+        'Green Tick (Verified)': hasGreenTick ? 'Yes' : 'No',
+        'AI Companion': hasAi ? 'Enabled' : 'Off',
         Coins: Math.round(u.coins || 0),
         'Income / Earnings (Coins)': totalEarnedCoins,
         'Income / Earnings (INR)': totalIncomeInr,
@@ -219,8 +503,11 @@ export function UsersModule({
         { wch: 22 },
         { wch: 18 },
         { wch: 28 },
+        { wch: 18 },
         { wch: 16 },
-        { wch: 12 },
+        { wch: 10 },
+        { wch: 18 },
+        { wch: 14 },
         { wch: 12 },
         { wch: 22 },
         { wch: 20 },
@@ -237,7 +524,6 @@ export function UsersModule({
         `Downloaded ${rows.length} user record${rows.length === 1 ? '' : 's'} (.xlsx).`
       );
     } catch {
-      // Clean UTF-8 CSV fallback
       const headers = Object.keys(rows[0]) as Array<keyof (typeof rows)[0]>;
       const csvLines = [
         headers.map((h) => csvEscape(String(h))).join(','),
@@ -264,24 +550,39 @@ export function UsersModule({
 
   const handleConfirmBanToggle = async () => {
     if (!banConfirmUser) return;
-    const currentStatus = getUserStatus(banConfirmUser);
+    const target = banConfirmUser;
+    const currentStatus = effectiveStatus(target);
     const shouldBan = currentStatus === 'active';
+    const nextStatus: StandardizedUserStatus = shouldBan ? 'banned' : 'active';
+    const prevOverride = optimisticOverrides[target.uid];
+
+    // Instant local UI update
+    setOptimisticOverrides((prev) => ({
+      ...prev,
+      [target.uid]: { ...prev[target.uid], status: nextStatus },
+    }));
     setActionBusy(true);
+
     try {
       await setUserBanState(
-        banConfirmUser.uid,
+        target.uid,
         shouldBan,
-        shouldBan ? banConfirmUser.banReason || 'Banned by Admin' : ''
+        shouldBan ? target.banReason || 'Banned by Admin' : ''
       );
       toast(
         'success',
-        shouldBan ? 'User banned & hidden in app' : 'User activated & restored',
+        shouldBan ? 'User banned & hidden in app' : 'User unbanned & restored',
         shouldBan
-          ? `${banConfirmUser.name} is now banned and hidden from the HoneyBee mobile app grid.`
-          : `${banConfirmUser.name} is active again in the HoneyBee mobile app.`
+          ? `${target.name} is now banned and immediately hidden from the HoneyBee app.`
+          : `${target.name} is active again and visible in the HoneyBee app.`
       );
       setBanConfirmUser(null);
     } catch (err) {
+      // Rollback optimistic update on failure
+      setOptimisticOverrides((prev) => ({
+        ...prev,
+        [target.uid]: prevOverride ?? {},
+      }));
       toast('error', 'Status update failed', toSafeErrorMessage(err));
     } finally {
       setActionBusy(false);
@@ -290,47 +591,62 @@ export function UsersModule({
 
   const handleConfirmDelete = async () => {
     if (!deleteConfirmUser) return;
+    const target = deleteConfirmUser;
+
+    // Instant local removal from UI list
+    setDeletedUids((prev) => {
+      const next = new Set(prev);
+      next.add(target.uid);
+      return next;
+    });
+    if (selectedUid === target.uid) setSelectedUid(null);
+    if (editingUid === target.uid) setEditingUid(null);
+    if (servicesPopover?.uid === target.uid) setServicesPopover(null);
+    setDeleteConfirmUser(null);
     setActionBusy(true);
+
     try {
-      await deleteUser(deleteConfirmUser.uid);
-      toast('success', 'User deleted', `Permanently removed ${deleteConfirmUser.name}.`);
-      if (selectedUid === deleteConfirmUser.uid) setSelectedUid(null);
-      if (editingUid === deleteConfirmUser.uid) setEditingUid(null);
-      setDeleteConfirmUser(null);
+      await deleteUser(target.uid);
+      toast('success', 'User deleted', `Permanently removed ${target.name}.`);
     } catch (err) {
+      // Rollback local removal if DB delete fails
+      setDeletedUids((prev) => {
+        const next = new Set(prev);
+        next.delete(target.uid);
+        return next;
+      });
       toast('error', 'Delete failed', toSafeErrorMessage(err));
     } finally {
       setActionBusy(false);
     }
   };
 
-  const renderStatusPill = (user: NormalizedUser) => {
-    const st = getUserStatus(user);
-    if (st === 'banned') {
+  const renderStatusPill = (status: StandardizedUserStatus) => {
+    if (status === 'banned') {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/15 px-2.5 py-0.5 text-xs font-semibold text-rose-300">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/15 px-2.5 py-0.5 text-xs font-semibold text-rose-300 whitespace-nowrap">
           <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
           Banned
         </span>
       );
     }
-    if (st === 'inactive') {
+    if (status === 'inactive') {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300 whitespace-nowrap">
           <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
           Inactive
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300 whitespace-nowrap">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
         Active
       </span>
     );
   };
 
-  const banTargetIsActive = banConfirmUser ? getUserStatus(banConfirmUser) === 'active' : true;
+  const banTargetIsActive = banConfirmUser ? effectiveStatus(banConfirmUser) === 'active' : true;
 
   return (
     <div className="space-y-5">
@@ -341,19 +657,58 @@ export function UsersModule({
             Users &amp; Profiles
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Search, filter, export, edit, ban, or manage every registered user and host in real time.
+            Search, filter, export, edit, toggle Host / Green Tick / AI Companion, ban, or delete
+            users in real time.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportExcel}
-          disabled={loading || filtered.length === 0}
-          className="inline-flex min-h-[44px] sm:min-h-[40px] items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-emerald-950/40 hover:bg-emerald-500 transition-colors disabled:opacity-50 whitespace-nowrap"
-        >
-          <Download className="h-4 w-4" />
-          Export to Excel ({filtered.length})
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Prominent View Switcher: List View vs Card / Block View */}
+          <div
+            role="tablist"
+            aria-label="Users layout view"
+            className="inline-flex items-center rounded-xl border border-white/[0.08] bg-[#10131C] p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'list'}
+              onClick={() => setViewMode('list')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                viewMode === 'list'
+                  ? 'bg-amber-500 text-zinc-950 shadow-sm'
+                  : 'text-zinc-300 hover:bg-white/[0.05] hover:text-zinc-100'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              <span>List View</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'cards'}
+              onClick={() => setViewMode('cards')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                viewMode === 'cards'
+                  ? 'bg-amber-500 text-zinc-950 shadow-sm'
+                  : 'text-zinc-300 hover:bg-white/[0.05] hover:text-zinc-100'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span>Card / Block View</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={loading || filtered.length === 0}
+            className="inline-flex min-h-[44px] sm:min-h-[40px] items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-emerald-950/40 hover:bg-emerald-500 transition-colors disabled:opacity-50 whitespace-nowrap"
+          >
+            <Download className="h-4 w-4" />
+            Export to Excel ({filtered.length})
+          </button>
+        </div>
       </div>
 
       {/* Top Toolbar: Search, Filter Dropdown & Page Size */}
@@ -366,7 +721,7 @@ export function UsersModule({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search Name, Nickname, User ID, Email, or Phone..."
+              placeholder="Search Name, Nickname, User ID, Email, or Mobile..."
               className="min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#090B10] py-2 pl-10 pr-3.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/60 focus:outline-none"
             />
           </div>
@@ -401,20 +756,21 @@ export function UsersModule({
           </div>
         </div>
 
-        {/* Mobile slide helper + quick summary */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5 text-xs text-zinc-400">
           <span className="font-mono tabular-nums">
             Showing <strong className="text-zinc-200">{startIndex}</strong>–
             <strong className="text-zinc-200">{endIndex}</strong> of{' '}
             <strong className="text-zinc-200">{filtered.length}</strong> users
           </span>
-          <span className="text-[11px] text-amber-300/80 md:hidden">
-            Slide table left/right to inspect all columns →
-          </span>
+          {viewMode === 'list' && (
+            <span className="text-[11px] text-amber-300/80 md:hidden">
+              Swipe table smoothly left or right to view all columns →
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Main Horizontally Scrollable List / Table View */}
+      {/* Main Horizontally Scrollable Table (Zero Frozen/Sticky Overlap) */}
       <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#10131C]">
         {loading ? (
           <div className="divide-y divide-white/[0.06]">
@@ -432,34 +788,297 @@ export function UsersModule({
           <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
             <Users className="h-8 w-8 text-zinc-600" />
             <p className="mt-3 text-sm font-medium text-zinc-200">
-              {users.length === 0 ? 'No registered users yet' : 'No accounts match your search or filter'}
+              {visibleUsers.length === 0
+                ? 'No registered users yet'
+                : 'No accounts match your search or filter'}
             </p>
             <p className="mt-1 text-xs text-zinc-500">
-              {users.length === 0
+              {visibleUsers.length === 0
                 ? 'Registered accounts from the HoneyBee app will appear here automatically.'
                 : 'Try clearing your search term or selecting All Users.'}
             </p>
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto [-webkit-overflow-scrolling:touch]">
-              <table className="w-full min-w-[1260px] border-collapse text-left">
+            {viewMode === 'cards' ? (
+              /* Users — Attractive Card / Block View */
+              <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 xl:grid-cols-3">
+                {paginatedUsers.map((user, rowIdx) => {
+                  const serialNo = (safePage - 1) * pageSize + rowIdx + 1;
+                  const nickname = getUserRawString(user.raw, [
+                    'nickname',
+                    'nickName',
+                    'username',
+                    'handle',
+                  ]);
+                  const city = getUserRawString(user.raw, ['city', 'location', 'town']);
+                  const email = getUserEmail(user);
+                  const phone = getUserPhone(user);
+                  const st = effectiveStatus(user);
+                  const isHostRole = effectiveIsHost(user);
+                  const hasGreenTick = effectiveGreenTick(user);
+                  const hasAiCompanion = effectiveAiCompanion(user);
+                  const totalIncomeInr = Math.round(
+                    (user.hostWalletInr || 0) + (user.referralEarnedInr || 0)
+                  );
+                  const totalEarnedCoins = Math.round(
+                    user.hostTotalEarnedCoins || user.hostEarnedCoins || 0
+                  );
+                  const withdrawnInr = Math.round(getWithdrawnAmount(user));
+
+                  return (
+                    <article
+                      key={user.uid}
+                      className="flex flex-col justify-between gap-3.5 rounded-2xl border border-white/[0.08] bg-[#141824] p-4 shadow-lg shadow-black/25 hover:border-amber-500/30 transition-colors"
+                    >
+                      {/* Top Identity & Status */}
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedUid(user.uid)}
+                            className="flex items-center gap-3 min-w-0 text-left group/carduser"
+                          >
+                            <UserAvatar src={user.avatar} name={user.name} size="md" />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <h3 className="truncate font-display text-sm font-bold text-zinc-100 group-hover/carduser:text-amber-300 transition-colors">
+                                  {user.name}
+                                </h3>
+                                {hasGreenTick && (
+                                  <BadgeCheck
+                                    className="h-4 w-4 shrink-0 text-emerald-400"
+                                    aria-label="Verified Green Tick"
+                                  />
+                                )}
+                              </div>
+                              <p className="truncate text-xs text-zinc-400">
+                                {nickname ? `@${nickname}` : 'No nickname'}
+                                {city ? ` · ${city}` : ''}
+                              </p>
+                            </div>
+                          </button>
+
+                          <div className="shrink-0">{renderStatusPill(st)}</div>
+                        </div>
+
+                        {/* Serial # + User ID + Role/Badges */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <div className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-[#090B10] px-2.5 py-1 font-mono text-zinc-300">
+                            <span className="text-zinc-500">#{serialNo}</span>
+                            <span className="text-zinc-700">·</span>
+                            <button
+                              type="button"
+                              onClick={() => setEditingUid(user.uid)}
+                              className="text-amber-300 hover:underline"
+                              title={user.uid}
+                            >
+                              {user.uid.length > 14 ? `${user.uid.slice(0, 14)}…` : user.uid}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => void handleCopyUid(e, user.uid)}
+                              aria-label="Copy user ID"
+                              className="rounded p-0.5 text-zinc-500 hover:text-zinc-200"
+                            >
+                              <Copy className="h-3 w-3" />
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                                isHostRole
+                                  ? 'border-amber-500/35 bg-amber-500/15 text-amber-300'
+                                  : 'border-white/[0.08] bg-white/[0.05] text-zinc-300'
+                              }`}
+                            >
+                              {isHostRole && <Crown className="h-3 w-3" />}
+                              {isHostRole ? 'Host' : 'User'}
+                            </span>
+                            {hasGreenTick && (
+                              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                                <BadgeCheck className="h-3 w-3" />
+                                Verified
+                              </span>
+                            )}
+                            {hasAiCompanion && (
+                              <span className="inline-flex items-center gap-1 rounded-md border border-purple-500/30 bg-purple-500/15 px-2 py-0.5 text-[11px] font-semibold text-purple-300">
+                                <Bot className="h-3 w-3" />
+                                AI
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Contact & Joined Info */}
+                        <div className="space-y-1.5 rounded-xl border border-white/[0.06] bg-[#090B10] px-3 py-2.5 text-xs">
+                          <div className="flex items-center gap-2 text-zinc-200 min-w-0">
+                            <Mail className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                            <span className="truncate">{email || '—'}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-2 font-mono text-zinc-300 tabular-nums min-w-0">
+                              <Phone className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                              <span className="truncate">{phone || '—'}</span>
+                            </span>
+                            <span className="shrink-0 font-mono text-[11px] text-zinc-500 tabular-nums">
+                              {user.createdAt ? formatTimestamp(user.createdAt) : '—'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* 3 Metric Chips: Coins, Income/Earnings, Withdrawals */}
+                        <div className="grid grid-cols-3 gap-2">
+                          <div className="rounded-xl border border-white/[0.06] bg-[#090B10] px-2.5 py-2">
+                            <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                              Coins
+                            </p>
+                            <p className="mt-0.5 truncate font-mono text-sm font-bold text-amber-400 tabular-nums">
+                              {formatNumber(user.coins)}
+                            </p>
+                          </div>
+                          <div className="rounded-xl border border-white/[0.06] bg-[#090B10] px-2.5 py-2">
+                            <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                              Income
+                            </p>
+                            <p className="mt-0.5 truncate font-mono text-sm font-bold text-emerald-400 tabular-nums">
+                              ₹{formatNumber(totalIncomeInr)}
+                            </p>
+                            <p className="truncate font-mono text-[10px] text-zinc-500 tabular-nums">
+                              {formatNumber(totalEarnedCoins)} c
+                            </p>
+                          </div>
+                          <div className="rounded-xl border border-white/[0.06] bg-[#090B10] px-2.5 py-2">
+                            <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                              Withdrawn
+                            </p>
+                            <p className="mt-0.5 truncate font-mono text-sm font-bold text-zinc-100 tabular-nums">
+                              ₹{formatNumber(withdrawnInr)}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Direct 1-Click Host / Green Tick / AI Companion Toggles */}
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <button
+                            type="button"
+                            disabled={serviceBusyKey === `${user.uid}:role`}
+                            onClick={() => void handleToggleInlineService(user, 'role')}
+                            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
+                              isHostRole
+                                ? 'border-amber-500/45 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+                                : 'border-white/[0.08] bg-white/[0.04] text-zinc-400 hover:text-zinc-100'
+                            }`}
+                          >
+                            <Crown className="h-3 w-3 shrink-0" />
+                            <span>{isHostRole ? 'Host' : 'User'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={serviceBusyKey === `${user.uid}:greenTick`}
+                            onClick={() => void handleToggleInlineService(user, 'greenTick')}
+                            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
+                              hasGreenTick
+                                ? 'border-emerald-500/45 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                                : 'border-white/[0.08] bg-white/[0.04] text-zinc-400 hover:text-zinc-100'
+                            }`}
+                          >
+                            <BadgeCheck className="h-3 w-3 shrink-0" />
+                            <span>Tick</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={serviceBusyKey === `${user.uid}:aiCompanion`}
+                            onClick={() => void handleToggleInlineService(user, 'aiCompanion')}
+                            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
+                              hasAiCompanion
+                                ? 'border-purple-500/45 bg-purple-500/20 text-purple-200 hover:bg-purple-500/30'
+                                : 'border-white/[0.08] bg-white/[0.04] text-zinc-400 hover:text-zinc-100'
+                            }`}
+                          >
+                            <Bot className="h-3 w-3 shrink-0" />
+                            <span>AI</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Card Quick Actions Footer: Edit / Ban-Unban / Delete */}
+                      <div className="grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-3">
+                        <button
+                          type="button"
+                          onClick={() => setEditingUid(user.uid)}
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/20 px-2.5 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/30 transition-colors whitespace-nowrap"
+                        >
+                          <Edit3 className="h-3.5 w-3.5 shrink-0" />
+                          <span>Edit</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setBanConfirmUser(user)}
+                          className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                            st === 'active'
+                              ? 'border-amber-500/40 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+                              : 'border-emerald-500/40 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                          }`}
+                        >
+                          {st === 'active' ? (
+                            <>
+                              <Ban className="h-3.5 w-3.5 shrink-0" />
+                              <span>Ban</span>
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                              <span>Unban</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setDeleteConfirmUser(user)}
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-rose-500/45 bg-rose-600/25 px-2.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-600/35 transition-colors whitespace-nowrap"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="w-full overflow-x-auto [-webkit-overflow-scrolling:touch]">
+              <table className="w-full min-w-[1440px] border-collapse text-left">
                 <thead>
                   <tr className="border-b border-white/[0.08] bg-[#0C0F17] text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                    <th className="sticky left-0 z-20 w-[50px] bg-[#0C0F17] px-3.5 py-3.5 text-center">
-                      #
+                    <th className="w-[54px] px-3.5 py-3.5 text-center whitespace-nowrap">#</th>
+                    <th className="min-w-[155px] px-3.5 py-3.5 whitespace-nowrap">User ID</th>
+                    <th className="min-w-[215px] px-4 py-3.5 whitespace-nowrap">User</th>
+                    <th className="min-w-[225px] px-4 py-3.5 whitespace-nowrap">
+                      Email &amp; Mobile
                     </th>
-                    <th className="sticky left-[50px] z-20 min-w-[148px] bg-[#0C0F17] px-3.5 py-3.5 shadow-[6px_0_12px_-6px_rgba(0,0,0,0.75)]">
-                      User ID
+                    <th className="min-w-[180px] px-4 py-3.5 whitespace-nowrap">
+                      Role &amp; Services
                     </th>
-                    <th className="min-w-[235px] px-4 py-3.5">User</th>
-                    <th className="px-4 py-3.5">Role</th>
-                    <th className="px-4 py-3.5 text-right">Coins</th>
-                    <th className="px-4 py-3.5 text-right">Income / Earnings</th>
-                    <th className="px-4 py-3.5 text-right">Withdrawals</th>
-                    <th className="px-4 py-3.5">Status</th>
-                    <th className="px-4 py-3.5">Joined Date</th>
-                    <th className="px-4 py-3.5 text-right">Quick Actions</th>
+                    <th className="min-w-[100px] px-4 py-3.5 text-right whitespace-nowrap">
+                      Coins
+                    </th>
+                    <th className="min-w-[145px] px-4 py-3.5 text-right whitespace-nowrap">
+                      Income / Earnings
+                    </th>
+                    <th className="min-w-[120px] px-4 py-3.5 text-right whitespace-nowrap">
+                      Withdrawals
+                    </th>
+                    <th className="min-w-[110px] px-4 py-3.5 whitespace-nowrap">Status</th>
+                    <th className="min-w-[155px] px-4 py-3.5 whitespace-nowrap">Joined Date</th>
+                    <th className="min-w-[275px] px-5 py-3.5 text-right whitespace-nowrap">
+                      Quick Actions
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.06] text-sm">
@@ -472,8 +1091,12 @@ export function UsersModule({
                       'handle',
                     ]);
                     const city = getUserRawString(user.raw, ['city', 'location', 'town']);
-                    const st = getUserStatus(user);
-                    const isHostRole = user.isHost || user.isVerifiedHost;
+                    const email = getUserEmail(user);
+                    const phone = getUserPhone(user);
+                    const st = effectiveStatus(user);
+                    const isHostRole = effectiveIsHost(user);
+                    const hasGreenTick = effectiveGreenTick(user);
+                    const hasAiCompanion = effectiveAiCompanion(user);
                     const totalIncomeInr = Math.round(
                       (user.hostWalletInr || 0) + (user.referralEarnedInr || 0)
                     );
@@ -481,27 +1104,28 @@ export function UsersModule({
                       user.hostTotalEarnedCoins || user.hostEarnedCoins || 0
                     );
                     const withdrawnInr = Math.round(getWithdrawnAmount(user));
+                    const isPopoverOpen = servicesPopover?.uid === user.uid;
 
                     return (
                       <tr
                         key={user.uid}
-                        className="group hover:bg-white/[0.025] transition-colors"
+                        className="hover:bg-white/[0.025] transition-colors"
                       >
-                        {/* 1. Serial # (Sticky Left) */}
-                        <td className="sticky left-0 z-10 w-[50px] bg-[#10131C] group-hover:bg-[#151924] px-3.5 py-3.5 text-center font-mono text-xs text-zinc-500 tabular-nums transition-colors">
+                        {/* 1. Serial # (Scrolls cleanly with table) */}
+                        <td className="px-3.5 py-3.5 text-center font-mono text-xs text-zinc-500 tabular-nums whitespace-nowrap">
                           {serialNo}
                         </td>
 
-                        {/* 2. User ID (Sticky Left Identifier + Mobile Name hint) */}
-                        <td className="sticky left-[50px] z-10 max-w-[165px] bg-[#10131C] group-hover:bg-[#151924] px-3.5 py-3.5 shadow-[6px_0_12px_-6px_rgba(0,0,0,0.75)] transition-colors">
-                          <div className="flex items-center gap-1.5">
+                        {/* 2. User ID (Scrolls cleanly with table) */}
+                        <td className="px-3.5 py-3.5 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => setEditingUid(user.uid)}
                               title={`Edit ${user.name} (${user.uid})`}
-                              className="truncate font-mono text-xs font-semibold text-amber-300 hover:text-amber-200 hover:underline text-left"
+                              className="font-mono text-xs font-semibold text-amber-300 hover:text-amber-200 hover:underline text-left"
                             >
-                              {user.uid.length > 12 ? `${user.uid.slice(0, 12)}…` : user.uid}
+                              {user.uid.length > 14 ? `${user.uid.slice(0, 14)}…` : user.uid}
                             </button>
                             <button
                               type="button"
@@ -512,12 +1136,9 @@ export function UsersModule({
                               <Copy className="h-3 w-3" />
                             </button>
                           </div>
-                          <p className="mt-0.5 truncate text-[11px] font-medium text-zinc-400 md:hidden">
-                            {user.name}
-                          </p>
                         </td>
 
-                        {/* 3. User (Avatar + Name + Nickname + Email/Phone) */}
+                        {/* 3. User (Avatar + Full Name + Nickname + City) */}
                         <td className="px-4 py-3.5">
                           <button
                             type="button"
@@ -527,62 +1148,86 @@ export function UsersModule({
                             <UserAvatar src={user.avatar} name={user.name} size="md" />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <span className="truncate font-semibold text-zinc-100 group-hover/user:text-amber-300 transition-colors max-w-[170px]">
+                                <span className="truncate font-semibold text-zinc-100 group-hover/user:text-amber-300 transition-colors max-w-[165px]">
                                   {user.name}
                                 </span>
-                                {user.isVerifiedHost && (
+                                {hasGreenTick && (
                                   <BadgeCheck
-                                    className="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                                    aria-label="Verified Host"
-                                  />
-                                )}
-                                {user.isVerified && !user.isVerifiedHost && (
-                                  <ShieldCheck
-                                    className="h-3.5 w-3.5 shrink-0 text-amber-400"
-                                    aria-label="Verified"
+                                    className="h-4 w-4 shrink-0 text-emerald-400"
+                                    aria-label="Verified Green Tick"
                                   />
                                 )}
                               </div>
-                              {nickname && (
-                                <p className="truncate text-[11px] text-amber-300/80 max-w-[190px]">
-                                  @{nickname}
-                                  {city ? ` · ${city}` : ''}
+                              {(nickname || city) && (
+                                <p className="truncate text-xs text-zinc-400 max-w-[175px]">
+                                  {nickname ? `@${nickname}` : ''}
+                                  {nickname && city ? ' · ' : ''}
+                                  {city}
                                 </p>
                               )}
-                              <p className="truncate text-xs text-zinc-400 max-w-[200px]">
-                                {user.phone || user.email || (city ? city : 'No contact info')}
-                              </p>
                             </div>
                           </button>
                         </td>
 
-                        {/* 4. Role */}
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            {isHostRole ? (
-                              <span className="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
-                                Host
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center rounded-md border border-white/[0.08] bg-white/[0.05] px-2.5 py-0.5 text-xs font-medium text-zinc-300">
-                                User
-                              </span>
-                            )}
-                            {user.isAiBot && (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-purple-300">
-                                <Bot className="h-3 w-3" />
-                                AI
-                              </span>
-                            )}
+                        {/* 4. Email ID & Mobile Number */}
+                        <td className="px-4 py-3.5 text-xs">
+                          <div className="space-y-1">
+                            <p className="flex items-center gap-1.5 text-zinc-200">
+                              <Mail className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                              <span className="truncate max-w-[190px]">{email || '—'}</span>
+                            </p>
+                            <p className="flex items-center gap-1.5 font-mono text-zinc-300 tabular-nums">
+                              <Phone className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                              <span className="truncate max-w-[190px]">{phone || '—'}</span>
+                            </p>
                           </div>
                         </td>
 
-                        {/* 5. Coins */}
+                        {/* 5. Role & Services (Clickable Popover for Host / Green Tick / AI Companion) */}
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={(e) => handleOpenServicesPopover(e, user.uid)}
+                            aria-expanded={isPopoverOpen}
+                            aria-haspopup="menu"
+                            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                              isPopoverOpen
+                                ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                                : isHostRole
+                                  ? 'border-amber-500/35 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                                  : 'border-white/[0.1] bg-white/[0.05] text-zinc-200 hover:border-amber-500/40 hover:bg-white/[0.08]'
+                            }`}
+                          >
+                            {isHostRole ? (
+                              <>
+                                <Crown className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+                                <span>Host</span>
+                              </>
+                            ) : (
+                              <span>User</span>
+                            )}
+                            {hasGreenTick && (
+                              <BadgeCheck
+                                className="h-3.5 w-3.5 text-emerald-400 shrink-0"
+                                aria-label="Green Tick Active"
+                              />
+                            )}
+                            {hasAiCompanion && (
+                              <span className="inline-flex items-center gap-0.5 rounded bg-purple-500/25 px-1.5 py-0.5 text-[10px] font-bold text-purple-200">
+                                <Bot className="h-2.5 w-2.5" />
+                                AI
+                              </span>
+                            )}
+                            <ChevronDown className="h-3.5 w-3.5 opacity-70 shrink-0" />
+                          </button>
+                        </td>
+
+                        {/* 6. Coins */}
                         <td className="px-4 py-3.5 text-right font-mono text-sm font-semibold text-amber-400 tabular-nums whitespace-nowrap">
                           {formatNumber(user.coins)}
                         </td>
 
-                        {/* 6. Income / Earnings */}
+                        {/* 7. Income / Earnings */}
                         <td className="px-4 py-3.5 text-right font-mono text-xs tabular-nums whitespace-nowrap">
                           <p className="font-semibold text-emerald-400">
                             ₹{formatNumber(totalIncomeInr)}
@@ -592,51 +1237,51 @@ export function UsersModule({
                           </p>
                         </td>
 
-                        {/* 7. Withdrawals */}
+                        {/* 8. Withdrawals */}
                         <td className="px-4 py-3.5 text-right font-mono text-xs font-semibold text-zinc-200 tabular-nums whitespace-nowrap">
                           ₹{formatNumber(withdrawnInr)}
                         </td>
 
-                        {/* 8. Status */}
+                        {/* 9. Status */}
                         <td className="px-4 py-3.5 whitespace-nowrap">
-                          {renderStatusPill(user)}
+                          {renderStatusPill(st)}
                         </td>
 
-                        {/* 9. Joined Date */}
+                        {/* 10. Joined Date */}
                         <td className="px-4 py-3.5 font-mono text-xs text-zinc-400 tabular-nums whitespace-nowrap">
                           {user.createdAt ? formatTimestamp(user.createdAt) : '—'}
                         </td>
 
-                        {/* 10. Inline Quick Actions */}
-                        <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1.5">
+                        {/* 11. Inline Quick Actions (Uniform, Unclipped Buttons) */}
+                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-2">
                             <button
                               type="button"
                               onClick={() => setEditingUid(user.uid)}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-sky-500/30 bg-sky-500/15 px-2.5 py-1 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 transition-colors"
+                              className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/20 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/30 transition-colors whitespace-nowrap"
                             >
-                              <Edit3 className="h-3.5 w-3.5" />
-                              Edit
+                              <Edit3 className="h-3.5 w-3.5 shrink-0" />
+                              <span>Edit</span>
                             </button>
 
                             <button
                               type="button"
                               onClick={() => setBanConfirmUser(user)}
-                              className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                              className={`inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                                 st === 'active'
-                                  ? 'border-amber-500/30 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
-                                  : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                                  ? 'border-amber-500/40 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+                                  : 'border-emerald-500/40 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
                               }`}
                             >
                               {st === 'active' ? (
                                 <>
-                                  <Ban className="h-3.5 w-3.5" />
-                                  Ban
+                                  <Ban className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Ban</span>
                                 </>
                               ) : (
                                 <>
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  Unban
+                                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Unban</span>
                                 </>
                               )}
                             </button>
@@ -644,10 +1289,10 @@ export function UsersModule({
                             <button
                               type="button"
                               onClick={() => setDeleteConfirmUser(user)}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/12 px-2.5 py-1 text-xs font-semibold text-rose-300 hover:bg-rose-500/25 transition-colors"
+                              className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-rose-500/45 bg-rose-600/25 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-600/35 transition-colors whitespace-nowrap"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Delete
+                              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                              <span>Delete</span>
                             </button>
                           </div>
                         </td>
@@ -657,6 +1302,7 @@ export function UsersModule({
                 </tbody>
               </table>
             </div>
+            )}
 
             {/* Pagination Footer */}
             <div className="flex flex-col gap-3 border-t border-white/[0.08] bg-[#0C0F17]/70 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
@@ -690,11 +1336,113 @@ export function UsersModule({
         )}
       </div>
 
+      {/* Floating Inline Services Popover (Role / Green Tick / AI Companion) */}
+      {servicesPopover && popoverUser && (
+        <div
+          ref={popoverRef}
+          role="menu"
+          aria-label={`Quick services for ${popoverUser.name}`}
+          style={{ top: servicesPopover.top, left: servicesPopover.left }}
+          className="fixed z-[85] w-64 rounded-2xl border border-white/[0.12] bg-[#121622]/98 p-3 shadow-2xl backdrop-blur-xl space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-zinc-100">
+                {popoverUser.name}
+              </p>
+              <p className="text-[11px] text-zinc-400">1-Click Role &amp; Services</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setServicesPopover(null)}
+              aria-label="Close services menu"
+              className="rounded-lg p-1 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* 1. Make Host / User */}
+          <button
+            type="button"
+            disabled={serviceBusyKey === `${popoverUser.uid}:role`}
+            onClick={() => void handleToggleInlineService(popoverUser, 'role')}
+            className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#090B10] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-amber-500/40 transition-colors disabled:opacity-50"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Crown className="h-3.5 w-3.5 text-amber-400" />
+              <span>{effectiveIsHost(popoverUser) ? 'Switch to User' : 'Make Host'}</span>
+            </span>
+            <span
+              className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                effectiveIsHost(popoverUser)
+                  ? 'bg-amber-500/20 text-amber-300'
+                  : 'bg-white/[0.06] text-zinc-400'
+              }`}
+            >
+              {effectiveIsHost(popoverUser) ? 'Host' : 'User'}
+            </span>
+          </button>
+
+          {/* 2. Green Tick / Verified Badge */}
+          <button
+            type="button"
+            disabled={serviceBusyKey === `${popoverUser.uid}:greenTick`}
+            onClick={() => void handleToggleInlineService(popoverUser, 'greenTick')}
+            className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#090B10] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-emerald-500/40 transition-colors disabled:opacity-50"
+          >
+            <span className="inline-flex items-center gap-2">
+              <BadgeCheck className="h-3.5 w-3.5 text-emerald-400" />
+              <span>
+                {effectiveGreenTick(popoverUser) ? 'Remove Green Tick' : 'Give Green Tick'}
+              </span>
+            </span>
+            <span
+              className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                effectiveGreenTick(popoverUser)
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : 'bg-white/[0.06] text-zinc-400'
+              }`}
+            >
+              {effectiveGreenTick(popoverUser) ? 'ON' : 'OFF'}
+            </span>
+          </button>
+
+          {/* 3. AI Companion */}
+          <button
+            type="button"
+            disabled={serviceBusyKey === `${popoverUser.uid}:aiCompanion`}
+            onClick={() => void handleToggleInlineService(popoverUser, 'aiCompanion')}
+            className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#090B10] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-purple-500/40 transition-colors disabled:opacity-50"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Bot className="h-3.5 w-3.5 text-purple-400" />
+              <span>AI Companion</span>
+            </span>
+            <span
+              className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                effectiveAiCompanion(popoverUser)
+                  ? 'bg-purple-500/20 text-purple-300'
+                  : 'bg-white/[0.06] text-zinc-400'
+              }`}
+            >
+              {effectiveAiCompanion(popoverUser) ? 'ON' : 'OFF'}
+            </span>
+          </button>
+        </div>
+      )}
+
       {/* Quick Edit Modal */}
       <QuickEditUserModal
         user={editingUser}
         onClose={() => setEditingUid(null)}
         onOpenFullDrawer={(uid) => setSelectedUid(uid)}
+        onSavedOptimistic={(uid, patch) =>
+          setOptimisticOverrides((prev) => ({
+            ...prev,
+            [uid]: { ...prev[uid], ...patch },
+          }))
+        }
       />
 
       {/* Full Profile Drawer (Avatar, Push, Persona Gallery, Ratings) */}
@@ -712,14 +1460,14 @@ export function UsersModule({
           banConfirmUser
             ? banTargetIsActive
               ? `Ban ${banConfirmUser.name}?`
-              : `Activate / Unban ${banConfirmUser.name}?`
+              : `Unban & Activate ${banConfirmUser.name}?`
             : ''
         }
         description={
           banConfirmUser
             ? banTargetIsActive
-              ? `This will ban ${banConfirmUser.name} and immediately hide their profile from the HoneyBee mobile app Users Grid.`
-              : `This will restore ${banConfirmUser.name} to Active status so their profile appears in the HoneyBee mobile app again.`
+              ? `This will ban ${banConfirmUser.name} and immediately hide their profile from the HoneyBee mobile app.`
+              : `This will unban ${banConfirmUser.name} and immediately restore their profile in the HoneyBee mobile app.`
             : ''
         }
         confirmLabel={banTargetIsActive ? 'Yes, Ban User' : 'Yes, Unban & Activate'}
