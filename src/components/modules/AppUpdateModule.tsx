@@ -52,7 +52,7 @@ const SUPABASE_URL = pickNonPlaceholder(
     nodeEnvMap.NEXT_PUBLIC_SUPABASE_URL,
     nodeEnvMap.REACT_APP_SUPABASE_URL,
   ],
-  'https://nucorrahkowbyqkdedif.supabase.co'
+  'https://tnopmyzwewtttqkgzcte.supabase.co'
 );
 const SUPABASE_ANON_KEY = pickNonPlaceholder(
   [
@@ -67,7 +67,7 @@ const SUPABASE_ANON_KEY = pickNonPlaceholder(
     nodeEnvMap.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     nodeEnvMap.REACT_APP_SUPABASE_ANON_KEY,
   ],
-  'sb_publishable_O-8tkcOW3oEqfDDNgoFI1g_SsYOOqLk'
+  'sb_publishable_TwBW9kNEvweOMeOD1XUoLg_rn2_dIzi'
 );
 const SUPABASE_APK_BUCKET = pickNonPlaceholder(
   [
