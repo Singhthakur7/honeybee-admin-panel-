@@ -29,6 +29,7 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 
 interface MonetizationModuleProps {
   onOpenRawJson: (target: RawJsonTarget) => void;
+  focusRechargesSignal?: number;
 }
 
 function toDatetimeLocalValue(ts: number | null): string {
@@ -40,7 +41,7 @@ function toDatetimeLocalValue(ts: number | null): string {
 
 const DEFAULT_SEVEN_LEVELS = ['20', '10', '5', '3', '2', '1', '0.5'];
 
-export function MonetizationModule(_props: MonetizationModuleProps) {
+export function MonetizationModule({ focusRechargesSignal }: MonetizationModuleProps) {
   const {
     appConfig,
     rechargeRequests,
@@ -110,6 +111,16 @@ export function MonetizationModule(_props: MonetizationModuleProps) {
   const [confirmApproveReq, setConfirmApproveReq] = useState<RechargeRequest | null>(null);
   const [rejectModalReq, setRejectModalReq] = useState<RechargeRequest | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const rechargeSectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!focusRechargesSignal) return;
+    setReqFilter('pending');
+    const timer = window.setTimeout(() => {
+      rechargeSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [focusRechargesSignal]);
 
   useEffect(() => {
     setHumanHostReplyCoins(String(mon.humanHostReplyCoins ?? 2));
@@ -1136,7 +1147,11 @@ export function MonetizationModule(_props: MonetizationModuleProps) {
       </div>
 
       {/* SECTION 3: Pending WhatsApp Agency Recharge Requests Queue (/rechargeRequests) */}
-      <section className="hb-glass-card overflow-hidden rounded-2xl">
+      <section
+        id="recharge-requests-section"
+        ref={rechargeSectionRef}
+        className="hb-glass-card scroll-mt-20 overflow-hidden rounded-2xl"
+      >
         <div className="flex flex-col gap-3 border-b border-white/[0.06] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">

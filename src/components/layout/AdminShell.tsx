@@ -24,19 +24,26 @@ import {
   Tags,
   TrendingUp,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import type { ModuleKey } from '../../types/honybee';
 import { useAuth } from '../../context/AuthContext';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
 import { BrandMark } from '../ui/BrandMark';
+import {
+  RequestNotificationsBell,
+  type RequestNotificationCategory,
+} from './RequestNotificationsBell';
 
 interface NavItem {
+  id: string;
   key: ModuleKey;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   count?: number;
   attentionCount?: number;
+  requestShortcut?: RequestNotificationCategory;
 }
 
 interface NavGroup {
@@ -46,7 +53,9 @@ interface NavGroup {
 
 interface AdminShellProps {
   activeModule: ModuleKey;
+  activeHostsSubTab?: string;
   onSelectModule: (mod: ModuleKey) => void;
+  onJumpToRequest: (category: RequestNotificationCategory) => void;
   children: React.ReactNode;
 }
 
@@ -73,7 +82,13 @@ const PRIMARY_BOTTOM_KEYS: ModuleKey[] = ['overview', 'users', 'hosts', 'appUpda
 
 const THEME_STORAGE_KEY = 'honeybee_admin_theme';
 
-export function AdminShell({ activeModule, onSelectModule, children }: AdminShellProps) {
+export function AdminShell({
+  activeModule,
+  activeHostsSubTab,
+  onSelectModule,
+  onJumpToRequest,
+  children,
+}: AdminShellProps) {
   const { admin, runtimeConfig, logout } = useAuth();
   const {
     connected,
@@ -141,6 +156,7 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
       groupLabel: 'Overview',
       items: [
         {
+          id: 'overview',
           key: 'overview',
           label: 'Dashboard',
           icon: LayoutDashboard,
@@ -152,19 +168,22 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
       groupLabel: 'People',
       items: [
         {
+          id: 'hosts',
           key: 'hosts',
-          label: 'Hosts & Payouts',
+          label: 'Hosts & Approvals',
           icon: Crown,
           count: users.filter((u) => u.isHost || u.isVerifiedHost).length,
-          attentionCount: totalHostAttentionCount > 0 ? totalHostAttentionCount : undefined,
+          attentionCount: pendingHostAppsCount > 0 ? pendingHostAppsCount : undefined,
         },
         {
+          id: 'users',
           key: 'users',
           label: 'Users & Profiles',
           icon: Users,
           count: users.length,
         },
         {
+          id: 'aiChatbots',
           key: 'aiChatbots',
           label: 'AI Companions',
           icon: Bot,
@@ -176,19 +195,31 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
       groupLabel: 'Revenue & Wallet',
       items: [
         {
+          id: 'monetization',
           key: 'monetization',
-          label: 'Coins & Recharges',
+          label: 'Payments & Coins',
           icon: TrendingUp,
           count: appConfig.coinPacks.length,
           attentionCount: pendingRechargesCount > 0 ? pendingRechargesCount : undefined,
         },
         {
+          id: 'withdrawals',
+          key: 'hosts',
+          label: 'Withdrawals',
+          icon: Wallet,
+          count: hostWithdrawals.length,
+          attentionCount: pendingWithdrawalsCount > 0 ? pendingWithdrawalsCount : undefined,
+          requestShortcut: 'withdrawal',
+        },
+        {
+          id: 'transactions',
           key: 'transactions',
           label: 'Wallet History',
           icon: Coins,
           count: transactions.length,
         },
         {
+          id: 'giftsStore',
           key: 'giftsStore',
           label: 'Gifts & Store',
           icon: Gift,
@@ -199,28 +230,40 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
     {
       groupLabel: 'Activity & Moderation',
       items: [
-        { key: 'chats', label: 'Live Chats & Photos', icon: MessageSquare, count: chats.length },
-        { key: 'calls', label: 'Voice & Video Calls', icon: PhoneCall, count: calls.length },
-        { key: 'likes', label: 'Likes & Matches', icon: Heart, count: likes.length },
+        { id: 'chats', key: 'chats', label: 'Live Chats & Photos', icon: MessageSquare, count: chats.length },
+        { id: 'calls', key: 'calls', label: 'Voice & Video Calls', icon: PhoneCall, count: calls.length },
+        { id: 'likes', key: 'likes', label: 'Likes & Matches', icon: Heart, count: likes.length },
       ],
     },
     {
       groupLabel: 'App & Settings',
       items: [
-        { key: 'appUpdate', label: 'App Updates', icon: Smartphone },
-        { key: 'push', label: 'Push Notifications', icon: Bell },
-        { key: 'media', label: 'Promo Banners & Media', icon: ImageIcon, count: appConfig.banners.length },
-        { key: 'categories', label: 'Room Categories', icon: Tags, count: appConfig.categories.length },
-        { key: 'settings', label: 'App Settings', icon: Settings },
-        { key: 'dbExplorer', label: 'Live Records Summary', icon: FolderKanban },
+        { id: 'appUpdate', key: 'appUpdate', label: 'App Updates', icon: Smartphone },
+        { id: 'push', key: 'push', label: 'Push Notifications', icon: Bell },
+        { id: 'media', key: 'media', label: 'Promo Banners & Media', icon: ImageIcon, count: appConfig.banners.length },
+        { id: 'categories', key: 'categories', label: 'Room Categories', icon: Tags, count: appConfig.categories.length },
+        { id: 'settings', key: 'settings', label: 'App Settings', icon: Settings },
+        { id: 'dbExplorer', key: 'dbExplorer', label: 'Live Records Summary', icon: FolderKanban },
       ],
     },
   ];
 
-  const handleNavClick = (key: ModuleKey) => {
-    onSelectModule(key);
+  const handleNavClick = (key: ModuleKey, shortcut?: RequestNotificationCategory) => {
+    if (shortcut) {
+      onJumpToRequest(shortcut);
+    } else {
+      onSelectModule(key);
+    }
     setMobileOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNotificationSelect = (category: RequestNotificationCategory) => {
+    onJumpToRequest(category);
+    setMobileOpen(false);
+    if (category !== 'payment') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const isMoreActive = !PRIMARY_BOTTOM_KEYS.includes(activeModule);
@@ -236,13 +279,18 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
           )}
           {group.items.map((item) => {
             const Icon = item.icon;
-            const active = activeModule === item.key;
+            const active =
+              item.id === 'withdrawals'
+                ? activeModule === 'hosts' && activeHostsSubTab === 'payouts'
+                : item.id === 'hosts'
+                  ? activeModule === 'hosts' && activeHostsSubTab !== 'payouts'
+                  : activeModule === item.key;
             const hasAttention = typeof item.attentionCount === 'number' && item.attentionCount > 0;
             return (
               <button
-                key={item.key}
+                key={item.id}
                 type="button"
-                onClick={() => handleNavClick(item.key)}
+                onClick={() => handleNavClick(item.key, item.requestShortcut)}
                 title={
                   isCollapsed
                     ? hasAttention
@@ -506,6 +554,8 @@ export function AdminShell({ activeModule, onSelectModule, children }: AdminShel
             >
               {connected ? 'Live Sync On' : 'Reconnecting...'}
             </span>
+
+            <RequestNotificationsBell onSelectRequest={handleNotificationSelect} />
 
             <button
               type="button"

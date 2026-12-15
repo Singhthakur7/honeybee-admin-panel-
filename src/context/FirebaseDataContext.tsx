@@ -751,6 +751,8 @@ export function FirebaseDataProvider({
     await update(ref(db, `users/${uid}`), {
       isBanned: banned,
       banned,
+      status: banned ? 'banned' : 'active',
+      isActive: !banned,
       banReason: banned ? reason.trim() || 'Violated community guidelines' : '',
       bannedAt: banned ? Date.now() : null,
       updatedAt: Date.now(),

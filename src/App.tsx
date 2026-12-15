@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { LoginGate } from './components/auth/LoginGate';
 import { AdminShell } from './components/layout/AdminShell';
+import type { RequestNotificationCategory } from './components/layout/RequestNotificationsBell';
 import { AiChatbotsModule } from './components/modules/AiChatbotsModule';
 import { AppUpdateModule } from './components/modules/AppUpdateModule';
 import { CallsModule } from './components/modules/CallsModule';
@@ -29,6 +30,9 @@ function AdminWorkspace() {
   const isAuthenticated = Boolean(token && admin);
 
   const [activeModule, setActiveModule] = useState<ModuleKey>('overview');
+  const [hostsTargetSubTab, setHostsTargetSubTab] = useState<'applications' | 'payouts' | null>(null);
+  const [activeHostsSubTab, setActiveHostsSubTab] = useState<string>('dutySalary');
+  const [focusRechargesSignal, setFocusRechargesSignal] = useState(0);
   const [inspectUid, setInspectUid] = useState<string | null>(null);
   const [inspectChatId, setInspectChatId] = useState<string | null>(null);
   const [rawJsonTarget, setRawJsonTarget] = useState<RawJsonTarget | null>(null);
@@ -46,13 +50,44 @@ function AdminWorkspace() {
     setActiveModule('chats');
   }, []);
 
+  const handleJumpToRequest = useCallback((category: RequestNotificationCategory) => {
+    if (category === 'host') {
+      setHostsTargetSubTab('applications');
+      setActiveHostsSubTab('applications');
+      setActiveModule('hosts');
+    } else if (category === 'withdrawal') {
+      setHostsTargetSubTab('payouts');
+      setActiveHostsSubTab('payouts');
+      setActiveModule('hosts');
+    } else if (category === 'payment') {
+      setActiveModule('monetization');
+      setFocusRechargesSignal((n) => n + 1);
+    }
+  }, []);
+
+  const handleSelectModule = useCallback(
+    (mod: ModuleKey) => {
+      if (mod === 'hosts' && activeHostsSubTab === 'payouts') {
+        setHostsTargetSubTab('applications');
+        setActiveHostsSubTab('applications');
+      }
+      setActiveModule(mod);
+    },
+    [activeHostsSubTab]
+  );
+
   if (!isAuthenticated) {
     return <LoginGate />;
   }
 
   return (
     <FirebaseDataProvider enabled={isAuthenticated}>
-      <AdminShell activeModule={activeModule} onSelectModule={setActiveModule}>
+      <AdminShell
+        activeModule={activeModule}
+        activeHostsSubTab={activeHostsSubTab}
+        onSelectModule={handleSelectModule}
+        onJumpToRequest={handleJumpToRequest}
+      >
         {activeModule === 'overview' && (
           <OverviewModule
             onNavigate={setActiveModule}
@@ -77,7 +112,10 @@ function AdminWorkspace() {
           <CategoriesModule onOpenRawJson={setRawJsonTarget} />
         )}
         {activeModule === 'monetization' && (
-          <MonetizationModule onOpenRawJson={setRawJsonTarget} />
+          <MonetizationModule
+            onOpenRawJson={setRawJsonTarget}
+            focusRechargesSignal={focusRechargesSignal}
+          />
         )}
         {activeModule === 'giftsStore' && (
           <GiftsStoreModule
@@ -87,6 +125,9 @@ function AdminWorkspace() {
         )}
         {activeModule === 'hosts' && (
           <HostsModule
+            initialSubTab={hostsTargetSubTab}
+            onClearInitialSubTab={() => setHostsTargetSubTab(null)}
+            onSubTabChange={setActiveHostsSubTab}
             onInspectUser={handleJumpToUser}
             onOpenRawJson={setRawJsonTarget}
             onPreviewImage={setLightboxImage}

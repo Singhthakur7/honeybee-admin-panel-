@@ -46,6 +46,9 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 import { UserAvatar } from '../ui/UserAvatar';
 
 interface HostsModuleProps {
+  initialSubTab?: HostsSubTab | null;
+  onClearInitialSubTab?: () => void;
+  onSubTabChange?: (tab: HostsSubTab) => void;
   onInspectUser: (uid: string) => void;
   onOpenRawJson: (target: RawJsonTarget) => void;
   onPreviewImage: (img: { url: string; caption?: string }) => void;
@@ -107,7 +110,13 @@ const DEFAULT_FOUR_BEE_TIERS: HostUpgradeTier[] = [
   },
 ];
 
-export function HostsModule({ onInspectUser, onPreviewImage }: HostsModuleProps) {
+export function HostsModule({
+  initialSubTab,
+  onClearInitialSubTab,
+  onSubTabChange,
+  onInspectUser,
+  onPreviewImage,
+}: HostsModuleProps) {
   const {
     users,
     userMap,
@@ -132,7 +141,18 @@ export function HostsModule({ onInspectUser, onPreviewImage }: HostsModuleProps)
   } = useFirebaseData();
   const { toast } = useToast();
 
-  const [subTab, setSubTab] = useState<HostsSubTab>('dutySalary');
+  const [subTab, setSubTab] = useState<HostsSubTab>(initialSubTab || 'dutySalary');
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+      onClearInitialSubTab?.();
+    }
+  }, [initialSubTab, onClearInitialSubTab]);
+
+  useEffect(() => {
+    onSubTabChange?.(subTab);
+  }, [subTab, onSubTabChange]);
 
   // Sub-tab: Host Settings & Tiers
   const hs = appConfig.hostSettings;

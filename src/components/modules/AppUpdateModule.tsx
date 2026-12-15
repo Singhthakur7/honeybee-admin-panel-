@@ -25,9 +25,59 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 // ============================================================
 // Supabase Storage Config (Used ONLY for direct .apk uploads)
 // ============================================================
-const SUPABASE_URL = 'PASTE_YOUR_SUPABASE_URL_HERE';
-const SUPABASE_ANON_KEY = 'PASTE_YOUR_SUPABASE_ANON_KEY_HERE';
-const SUPABASE_APK_BUCKET = 'apk-releases';
+function pickNonPlaceholder(candidates: Array<unknown>, fallback: string): string {
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string') {
+      const trimmed = candidate.trim();
+      if (trimmed && !trimmed.startsWith('PASTE_YOUR_')) {
+        return trimmed;
+      }
+    }
+  }
+  return fallback;
+}
+
+const viteEnvMap = (import.meta as unknown as { env?: Record<string, unknown> }).env ?? {};
+const nodeEnvMap =
+  typeof process !== 'undefined' && process && typeof process.env === 'object'
+    ? (process.env as Record<string, unknown>)
+    : {};
+
+const SUPABASE_URL = pickNonPlaceholder(
+  [
+    import.meta.env.VITE_SUPABASE_URL,
+    viteEnvMap.NEXT_PUBLIC_SUPABASE_URL,
+    viteEnvMap.REACT_APP_SUPABASE_URL,
+    nodeEnvMap.VITE_SUPABASE_URL,
+    nodeEnvMap.NEXT_PUBLIC_SUPABASE_URL,
+    nodeEnvMap.REACT_APP_SUPABASE_URL,
+  ],
+  'https://nucorrahkowbyqkdedif.supabase.co'
+);
+const SUPABASE_ANON_KEY = pickNonPlaceholder(
+  [
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+    import.meta.env.VITE_SUPABASE_ANON_KEY,
+    viteEnvMap.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    viteEnvMap.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    viteEnvMap.REACT_APP_SUPABASE_ANON_KEY,
+    nodeEnvMap.VITE_SUPABASE_PUBLISHABLE_KEY,
+    nodeEnvMap.VITE_SUPABASE_ANON_KEY,
+    nodeEnvMap.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    nodeEnvMap.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    nodeEnvMap.REACT_APP_SUPABASE_ANON_KEY,
+  ],
+  'sb_publishable_O-8tkcOW3oEqfDDNgoFI1g_SsYOOqLk'
+);
+const SUPABASE_APK_BUCKET = pickNonPlaceholder(
+  [
+    import.meta.env.VITE_SUPABASE_APK_BUCKET,
+    viteEnvMap.NEXT_PUBLIC_SUPABASE_APK_BUCKET,
+    nodeEnvMap.VITE_SUPABASE_APK_BUCKET,
+    nodeEnvMap.NEXT_PUBLIC_SUPABASE_APK_BUCKET,
+  ],
+  'apk-releases'
+);
 
 const APK_MIME_TYPE = 'application/vnd.android.package-archive';
 const SUPABASE_FREE_MAX_BYTES = 50 * 1024 * 1024; // 50 MB
@@ -87,30 +137,30 @@ function sanitizeVersionSegment(rawVersionName: string): string {
   return cleaned || 'release';
 }
 
-function isPlaceholderCredential(value: string): boolean {
-  const trimmed = value.trim();
-  return !trimmed || trimmed.startsWith('PASTE_YOUR_');
-}
-
-function getFriendlyUploadError(status: number, responseText: string): string {
-  if (status === 401 || status === 403) {
-    return 'Upload was rejected due to storage permissions. Check your cloud storage key or paste a direct download link below.';
-  }
-  if (status === 413) {
-    return 'This APK file exceeds the maximum upload size limit. Please use a smaller build or paste a direct download link below.';
-  }
-  if (status === 404) {
-    return 'Upload destination folder could not be found. Please verify your release storage setup or paste a direct download link below.';
-  }
-  try {
-    const parsed = JSON.parse(responseText) as Record<string, unknown>;
-    if (typeof parsed.message === 'string' && parsed.message.trim()) {
-      return `Upload could not be completed: ${parsed.message.trim()}`;
+function formatSupabaseUploadError(status: number, responseText: string): string {
+  let detail = '';
+  const trimmedText = (responseText || '').trim();
+  if (trimmedText) {
+    try {
+      const parsed = JSON.parse(trimmedText) as Record<string, unknown>;
+      const msg =
+        (typeof parsed.message === 'string' && parsed.message.trim()) ||
+        (typeof parsed.error === 'string' && parsed.error.trim()) ||
+        (typeof parsed.error_description === 'string' && parsed.error_description.trim()) ||
+        '';
+      const errCode =
+        typeof parsed.error === 'string' && parsed.error.trim() && parsed.error.trim() !== msg
+          ? `${parsed.error.trim()}: `
+          : '';
+      detail = msg ? `${errCode}${msg}` : trimmedText.slice(0, 240);
+    } catch {
+      detail = trimmedText.slice(0, 240);
     }
-  } catch {
-    // Non-JSON response
   }
-  return 'The APK upload could not be completed. Please try again or paste a direct download link below.';
+  const statusLabel = status > 0 ? `HTTP ${status}` : 'Network Error';
+  return detail
+    ? `Upload failed (${statusLabel}): ${detail}`
+    : `Upload failed (${statusLabel}). Please check bucket permissions/size limit or paste a direct download link below.`;
 }
 
 export function AppUpdateModule() {
@@ -299,26 +349,24 @@ export function AppUpdateModule() {
       return;
     }
 
-    if (isPlaceholderCredential(SUPABASE_URL) || isPlaceholderCredential(SUPABASE_ANON_KEY)) {
-      const msg =
-        'Direct APK storage is not connected yet. Add your storage credentials to enable uploads, or paste a direct download link below.';
-      setUploadError(msg);
-      toast('error', 'Storage setup needed', msg);
-      return;
-    }
-
     const baseUrl = SUPABASE_URL.trim().replace(/\/+$/, '');
-    if (!baseUrl.startsWith('https://')) {
-      const msg = 'Invalid storage URL configuration. Please paste a direct download link below.';
+    const apiKey = SUPABASE_ANON_KEY.trim();
+    const bucket = SUPABASE_APK_BUCKET.trim() || 'apk-releases';
+
+    if (!baseUrl.startsWith('https://') || !apiKey) {
+      const msg =
+        'Supabase Storage URL or key is missing. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY, or paste a direct download link below.';
       setUploadError(msg);
       toast('error', 'Upload unavailable', msg);
       return;
     }
 
     const cleanVersionName = sanitizeVersionSegment(versionName);
-    const fileName = `honeybee-v${cleanVersionName}-${Date.now()}.apk`;
-    const uploadEndpoint = `${baseUrl}/storage/v1/object/${SUPABASE_APK_BUCKET}/releases/${fileName}`;
-    const publicDownloadUrl = `${baseUrl}/storage/v1/object/public/${SUPABASE_APK_BUCKET}/releases/${fileName}`;
+    const cleanBuildNumber =
+      versionCode.trim().replace(/[^a-zA-Z0-9_-]+/g, '') || String(Date.now());
+    const fileName = `honeybee-v${cleanVersionName}-b${cleanBuildNumber}.apk`;
+    const uploadEndpoint = `${baseUrl}/storage/v1/object/${bucket}/${fileName}`;
+    const publicDownloadUrl = `${baseUrl}/storage/v1/object/public/${bucket}/${fileName}`;
 
     setUploading(true);
     setUploadProgress(0);
@@ -351,15 +399,15 @@ export function AppUpdateModule() {
         setUploadError(null);
         toast(
           'success',
-          'APK uploaded & ready to publish',
-          `${selectedFile.name} (${formatSizeMb(selectedFile.size)}) is ready.`
+          'APK uploaded & download link filled!',
+          `${selectedFile.name} (${formatSizeMb(selectedFile.size)}) is ready to publish.`
         );
       } else {
         setUploadProgress(0);
         setUploadedBytes(0);
-        const detail = getFriendlyUploadError(xhr.status, xhr.responseText);
+        const detail = formatSupabaseUploadError(xhr.status, xhr.responseText);
         setUploadError(detail);
-        toast('error', 'APK upload failed', detail);
+        toast('error', `APK upload failed (HTTP ${xhr.status})`, detail);
       }
     };
 
@@ -369,9 +417,9 @@ export function AppUpdateModule() {
       setUploadProgress(0);
       setUploadedBytes(0);
       const detail =
-        'Unable to reach file storage right now. Check your internet connection or paste a direct download link below.';
+        'Upload failed (Network / CORS error). Could not reach Supabase Storage directly — check internet connection or bucket CORS/policies.';
       setUploadError(detail);
-      toast('error', 'Upload failed', detail);
+      toast('error', 'APK upload failed', detail);
     };
 
     xhr.onabort = () => {
@@ -383,10 +431,10 @@ export function AppUpdateModule() {
     };
 
     xhr.open('POST', uploadEndpoint, true);
-    xhr.setRequestHeader('Authorization', `Bearer ${SUPABASE_ANON_KEY.trim()}`);
-    xhr.setRequestHeader('apikey', SUPABASE_ANON_KEY.trim());
-    xhr.setRequestHeader('Content-Type', APK_MIME_TYPE);
+    xhr.setRequestHeader('apikey', apiKey);
+    xhr.setRequestHeader('Authorization', `Bearer ${apiKey}`);
     xhr.setRequestHeader('x-upsert', 'true');
+    xhr.setRequestHeader('Content-Type', APK_MIME_TYPE);
     xhr.send(selectedFile);
   };
 
