@@ -16,9 +16,12 @@ import {
   List,
   Mail,
   Phone,
+  RotateCcw,
   Search,
   Trash2,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
@@ -40,7 +43,7 @@ import {
 } from './QuickEditUserModal';
 import { UserDetailDrawer } from './UserDetailDrawer';
 
-type UserFilter = 'all' | 'active' | 'hosts' | 'bannedInactive';
+type UserFilter = 'all' | 'active' | 'muted' | 'hosts' | 'bannedInactive' | 'deleted';
 type PageSizeOption = 25 | 50 | 100;
 type UsersViewMode = 'list' | 'cards';
 
@@ -95,11 +98,14 @@ export function UsersModule({
   const {
     users,
     userMap,
+    aiPersonas,
     hostWithdrawals,
     loading,
     updateUserProfile,
     setUserBanState,
+    setUserMuteState,
     deleteUser,
+    restoreDeletedUser,
   } = useFirebaseData();
   const { toast } = useToast();
 
@@ -126,12 +132,12 @@ export function UsersModule({
 
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [editingUid, setEditingUid] = useState<string | null>(null);
+  const [muteConfirmUser, setMuteConfirmUser] = useState<NormalizedUser | null>(null);
   const [banConfirmUser, setBanConfirmUser] = useState<NormalizedUser | null>(null);
   const [deleteConfirmUser, setDeleteConfirmUser] = useState<NormalizedUser | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
 
   // Instant optimistic local state for 0ms UI feedback synced with Firebase RTDB
-  const [deletedUids, setDeletedUids] = useState<Set<string>>(() => new Set());
   const [optimisticOverrides, setOptimisticOverrides] = useState<
     Record<string, OptimisticUserOverride>
   >({});
@@ -234,19 +240,22 @@ export function UsersModule({
   const effectiveAiCompanion = (user: NormalizedUser): boolean =>
     optimisticOverrides[user.uid]?.isAiCompanion ?? getUserAiCompanion(user);
 
+  const aiPersonaIds = useMemo(() => new Set(aiPersonas.map((p) => p.id)), [aiPersonas]);
+
+  // Cleanly exclude AI Companion bot profiles so they live strictly in AI Companions
   const visibleUsers = useMemo(
-    () => users.filter((u) => !deletedUids.has(u.uid)),
-    [users, deletedUids]
+    () =>
+      users.filter(
+        (u) => !u.isAiBot && u.role.toLowerCase() !== 'ai_bot' && !aiPersonaIds.has(u.uid)
+      ),
+    [users, aiPersonaIds]
   );
 
-  const selectedUser: NormalizedUser | null =
-    selectedUid && !deletedUids.has(selectedUid) ? userMap.get(selectedUid) ?? null : null;
-  const editingUser: NormalizedUser | null =
-    editingUid && !deletedUids.has(editingUid) ? userMap.get(editingUid) ?? null : null;
-  const popoverUser: NormalizedUser | null =
-    servicesPopover && !deletedUids.has(servicesPopover.uid)
-      ? userMap.get(servicesPopover.uid) ?? null
-      : null;
+  const selectedUser: NormalizedUser | null = selectedUid ? userMap.get(selectedUid) ?? null : null;
+  const editingUser: NormalizedUser | null = editingUid ? userMap.get(editingUid) ?? null : null;
+  const popoverUser: NormalizedUser | null = servicesPopover
+    ? userMap.get(servicesPopover.uid) ?? null
+    : null;
 
   // Map paid withdrawals per user ID for fast O(1) lookup
   const withdrawalsByUid = useMemo(() => {
@@ -266,19 +275,25 @@ export function UsersModule({
 
   const counts = useMemo(() => {
     let active = 0;
+    let muted = 0;
     let hosts = 0;
     let bannedInactive = 0;
+    let deleted = 0;
     visibleUsers.forEach((u) => {
       const st = effectiveStatus(u);
       if (st === 'active') active += 1;
+      else if (st === 'muted') muted += 1;
+      else if (st === 'deleted') deleted += 1;
       else bannedInactive += 1;
-      if (effectiveIsHost(u)) hosts += 1;
+      if (effectiveIsHost(u) && st !== 'deleted') hosts += 1;
     });
     return {
       all: visibleUsers.length,
       active,
+      muted,
       hosts,
       bannedInactive,
+      deleted,
     };
   }, [visibleUsers, optimisticOverrides]);
 
@@ -287,8 +302,10 @@ export function UsersModule({
     return visibleUsers.filter((u) => {
       const st = effectiveStatus(u);
       if (filter === 'active' && st !== 'active') return false;
-      if (filter === 'hosts' && !effectiveIsHost(u)) return false;
-      if (filter === 'bannedInactive' && st === 'active') return false;
+      if (filter === 'muted' && st !== 'muted') return false;
+      if (filter === 'hosts' && (!effectiveIsHost(u) || st === 'deleted')) return false;
+      if (filter === 'bannedInactive' && st !== 'banned' && st !== 'inactive') return false;
+      if (filter === 'deleted' && st !== 'deleted') return false;
 
       if (!q) return true;
       const nickname = getUserRawString(u.raw, ['nickname', 'nickName', 'username', 'handle']);
@@ -430,7 +447,6 @@ export function UsersModule({
     }));
     try {
       await updateUserProfile(user.uid, {
-        isAiBot: nextAi,
         isAiCompanion: nextAi,
         aiAvatarEnabled: nextAi,
         aiAvatarMode: nextAi ? 'auto' : 'manual',
@@ -438,8 +454,8 @@ export function UsersModule({
       toast(
         'success',
         nextAi
-          ? `AI Companion enabled for ${user.name}`
-          : `AI Companion disabled for ${user.name}`
+          ? `AI Auto-Reply enabled for ${user.name}`
+          : `AI Auto-Reply disabled for ${user.name}`
       );
     } catch (err) {
       setOptimisticOverrides((prev) => ({
@@ -488,7 +504,16 @@ export function UsersModule({
         'Income / Earnings (Coins)': totalEarnedCoins,
         'Income / Earnings (INR)': totalIncomeInr,
         'Withdrawals (INR)': withdrawnInr,
-        Status: st === 'banned' ? 'Banned' : st === 'inactive' ? 'Inactive' : 'Active',
+        Status:
+          st === 'deleted'
+            ? 'Deleted'
+            : st === 'banned'
+              ? 'Banned'
+              : st === 'muted'
+                ? 'Muted'
+                : st === 'inactive'
+                  ? 'Inactive'
+                  : 'Active',
         'Joined Date': u.createdAt ? formatTimestamp(u.createdAt) : '—',
       };
     });
@@ -548,11 +573,46 @@ export function UsersModule({
     }
   };
 
+  const handleConfirmMuteToggle = async () => {
+    if (!muteConfirmUser) return;
+    const target = muteConfirmUser;
+    const isCurrentlyMuted = effectiveStatus(target) === 'muted';
+    const shouldMute = !isCurrentlyMuted;
+    const nextStatus: StandardizedUserStatus = shouldMute ? 'muted' : 'active';
+    const prevOverride = optimisticOverrides[target.uid];
+
+    setOptimisticOverrides((prev) => ({
+      ...prev,
+      [target.uid]: { ...prev[target.uid], status: nextStatus },
+    }));
+    setActionBusy(true);
+
+    try {
+      await setUserMuteState(target.uid, shouldMute, shouldMute ? 'Muted by Admin' : '');
+      toast(
+        'success',
+        shouldMute ? 'User muted in real time' : 'User unmuted',
+        shouldMute
+          ? `${target.name} is now muted across the HoneyBee app.`
+          : `${target.name} has been unmuted.`
+      );
+      setMuteConfirmUser(null);
+    } catch (err) {
+      setOptimisticOverrides((prev) => ({
+        ...prev,
+        [target.uid]: prevOverride ?? {},
+      }));
+      toast('error', 'Mute update failed', toSafeErrorMessage(err));
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleConfirmBanToggle = async () => {
     if (!banConfirmUser) return;
     const target = banConfirmUser;
     const currentStatus = effectiveStatus(target);
-    const shouldBan = currentStatus === 'active';
+    const shouldBan = currentStatus === 'active' || currentStatus === 'muted';
     const nextStatus: StandardizedUserStatus = shouldBan ? 'banned' : 'active';
     const prevOverride = optimisticOverrides[target.uid];
 
@@ -592,41 +652,64 @@ export function UsersModule({
   const handleConfirmDelete = async () => {
     if (!deleteConfirmUser) return;
     const target = deleteConfirmUser;
+    const isAlreadyDeleted = effectiveStatus(target) === 'deleted';
+    const nextStatus: StandardizedUserStatus = isAlreadyDeleted ? 'active' : 'deleted';
+    const prevOverride = optimisticOverrides[target.uid];
 
-    // Instant local removal from UI list
-    setDeletedUids((prev) => {
-      const next = new Set(prev);
-      next.add(target.uid);
-      return next;
-    });
-    if (selectedUid === target.uid) setSelectedUid(null);
-    if (editingUid === target.uid) setEditingUid(null);
+    // Instant optimistic badge & status sync
+    setOptimisticOverrides((prev) => ({
+      ...prev,
+      [target.uid]: { ...prev[target.uid], status: nextStatus },
+    }));
     if (servicesPopover?.uid === target.uid) setServicesPopover(null);
-    setDeleteConfirmUser(null);
     setActionBusy(true);
 
     try {
-      await deleteUser(target.uid);
-      toast('success', 'User deleted', `Permanently removed ${target.name}.`);
+      if (isAlreadyDeleted) {
+        await restoreDeletedUser(target.uid);
+        toast('success', 'User restored', `${target.name} is active again.`);
+      } else {
+        await deleteUser(target.uid);
+        toast(
+          'success',
+          'User marked Deleted',
+          `Synced deletion flags for ${target.name} to the HoneyBee app.`
+        );
+      }
+      setDeleteConfirmUser(null);
     } catch (err) {
-      // Rollback local removal if DB delete fails
-      setDeletedUids((prev) => {
-        const next = new Set(prev);
-        next.delete(target.uid);
-        return next;
-      });
-      toast('error', 'Delete failed', toSafeErrorMessage(err));
+      setOptimisticOverrides((prev) => ({
+        ...prev,
+        [target.uid]: prevOverride ?? {},
+      }));
+      toast('error', 'Action failed', toSafeErrorMessage(err));
     } finally {
       setActionBusy(false);
     }
   };
 
   const renderStatusPill = (status: StandardizedUserStatus) => {
+    if (status === 'deleted') {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/45 bg-rose-600/20 px-2.5 py-0.5 text-xs font-semibold text-rose-200 whitespace-nowrap">
+          <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+          Deleted
+        </span>
+      );
+    }
     if (status === 'banned') {
       return (
         <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/15 px-2.5 py-0.5 text-xs font-semibold text-rose-300 whitespace-nowrap">
           <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
           Banned
+        </span>
+      );
+    }
+    if (status === 'muted') {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-500/40 bg-orange-500/15 px-2.5 py-0.5 text-xs font-semibold text-orange-300 whitespace-nowrap">
+          <span className="h-1.5 w-1.5 rounded-full bg-orange-400" />
+          Muted
         </span>
       );
     }
@@ -646,7 +729,13 @@ export function UsersModule({
     );
   };
 
-  const banTargetIsActive = banConfirmUser ? effectiveStatus(banConfirmUser) === 'active' : true;
+  const banTargetIsActive = banConfirmUser
+    ? effectiveStatus(banConfirmUser) === 'active' || effectiveStatus(banConfirmUser) === 'muted'
+    : true;
+  const muteTargetIsMuted = muteConfirmUser ? effectiveStatus(muteConfirmUser) === 'muted' : false;
+  const deleteTargetIsDeleted = deleteConfirmUser
+    ? effectiveStatus(deleteConfirmUser) === 'deleted'
+    : false;
 
   return (
     <div className="space-y-5">
@@ -736,8 +825,10 @@ export function UsersModule({
             >
               <option value="all">All Users ({counts.all})</option>
               <option value="active">Active ({counts.active})</option>
+              <option value="muted">Muted ({counts.muted})</option>
               <option value="hosts">Hosts ({counts.hosts})</option>
               <option value="bannedInactive">Banned / Inactive ({counts.bannedInactive})</option>
+              <option value="deleted">Deleted ({counts.deleted})</option>
             </select>
           </div>
 
@@ -1005,8 +1096,8 @@ export function UsersModule({
                         </div>
                       </div>
 
-                      {/* Card Quick Actions Footer: Edit / Ban-Unban / Delete */}
-                      <div className="grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-3">
+                      {/* Card Quick Actions Footer: Edit / Mute / Ban / Delete */}
+                      <div className="grid grid-cols-2 gap-2 border-t border-white/[0.06] pt-3 sm:grid-cols-4">
                         <button
                           type="button"
                           onClick={() => setEditingUid(user.uid)}
@@ -1018,14 +1109,38 @@ export function UsersModule({
 
                         <button
                           type="button"
+                          disabled={st === 'deleted'}
+                          onClick={() => setMuteConfirmUser(user)}
+                          className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-40 ${
+                            st === 'muted'
+                              ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                              : 'border-orange-500/40 bg-orange-500/15 text-orange-200 hover:bg-orange-500/25'
+                          }`}
+                        >
+                          {st === 'muted' ? (
+                            <>
+                              <Volume2 className="h-3.5 w-3.5 shrink-0" />
+                              <span>Unmute</span>
+                            </>
+                          ) : (
+                            <>
+                              <VolumeX className="h-3.5 w-3.5 shrink-0" />
+                              <span>Mute</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={st === 'deleted'}
                           onClick={() => setBanConfirmUser(user)}
-                          className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                            st === 'active'
+                          className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-40 ${
+                            st === 'active' || st === 'muted'
                               ? 'border-amber-500/40 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
                               : 'border-emerald-500/40 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
                           }`}
                         >
-                          {st === 'active' ? (
+                          {st === 'active' || st === 'muted' ? (
                             <>
                               <Ban className="h-3.5 w-3.5 shrink-0" />
                               <span>Ban</span>
@@ -1041,10 +1156,23 @@ export function UsersModule({
                         <button
                           type="button"
                           onClick={() => setDeleteConfirmUser(user)}
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-rose-500/45 bg-rose-600/25 px-2.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-600/35 transition-colors whitespace-nowrap"
+                          className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                            st === 'deleted'
+                              ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                              : 'border-rose-500/45 bg-rose-600/25 text-rose-200 hover:bg-rose-600/35'
+                          }`}
                         >
-                          <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                          <span>Delete</span>
+                          {st === 'deleted' ? (
+                            <>
+                              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                              <span>Restore</span>
+                            </>
+                          ) : (
+                            <>
+                              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                              <span>Delete</span>
+                            </>
+                          )}
                         </button>
                       </div>
                     </article>
@@ -1076,7 +1204,7 @@ export function UsersModule({
                     </th>
                     <th className="min-w-[110px] px-4 py-3.5 whitespace-nowrap">Status</th>
                     <th className="min-w-[155px] px-4 py-3.5 whitespace-nowrap">Joined Date</th>
-                    <th className="min-w-[275px] px-5 py-3.5 text-right whitespace-nowrap">
+                    <th className="min-w-[360px] px-5 py-3.5 text-right whitespace-nowrap">
                       Quick Actions
                     </th>
                   </tr>
@@ -1266,14 +1394,38 @@ export function UsersModule({
 
                             <button
                               type="button"
+                              disabled={st === 'deleted'}
+                              onClick={() => setMuteConfirmUser(user)}
+                              className={`inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-40 ${
+                                st === 'muted'
+                                  ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                                  : 'border-orange-500/40 bg-orange-500/15 text-orange-200 hover:bg-orange-500/25'
+                              }`}
+                            >
+                              {st === 'muted' ? (
+                                <>
+                                  <Volume2 className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Unmute</span>
+                                </>
+                              ) : (
+                                <>
+                                  <VolumeX className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Mute</span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={st === 'deleted'}
                               onClick={() => setBanConfirmUser(user)}
-                              className={`inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                                st === 'active'
+                              className={`inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-40 ${
+                                st === 'active' || st === 'muted'
                                   ? 'border-amber-500/40 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
                                   : 'border-emerald-500/40 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
                               }`}
                             >
-                              {st === 'active' ? (
+                              {st === 'active' || st === 'muted' ? (
                                 <>
                                   <Ban className="h-3.5 w-3.5 shrink-0" />
                                   <span>Ban</span>
@@ -1289,10 +1441,23 @@ export function UsersModule({
                             <button
                               type="button"
                               onClick={() => setDeleteConfirmUser(user)}
-                              className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-rose-500/45 bg-rose-600/25 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-600/35 transition-colors whitespace-nowrap"
+                              className={`inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                                st === 'deleted'
+                                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                                  : 'border-rose-500/45 bg-rose-600/25 text-rose-200 hover:bg-rose-600/35'
+                              }`}
                             >
-                              <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                              <span>Delete</span>
+                              {st === 'deleted' ? (
+                                <>
+                                  <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Restore</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Delete</span>
+                                </>
+                              )}
                             </button>
                           </div>
                         </td>
@@ -1453,6 +1618,32 @@ export function UsersModule({
         onPreviewImage={onPreviewImage}
       />
 
+      {/* Mute / Unmute Confirmation Modal */}
+      <ConfirmModal
+        open={Boolean(muteConfirmUser)}
+        title={
+          muteConfirmUser
+            ? muteTargetIsMuted
+              ? `Unmute ${muteConfirmUser.name}?`
+              : `Mute ${muteConfirmUser.name}?`
+            : ''
+        }
+        description={
+          muteConfirmUser
+            ? muteTargetIsMuted
+              ? `This will unmute ${muteConfirmUser.name} immediately so they can chat and speak in live rooms again.`
+              : `This will immediately mute ${muteConfirmUser.name} across the HoneyBee app in real time.`
+            : ''
+        }
+        confirmLabel={muteTargetIsMuted ? 'Yes, Unmute User' : 'Yes, Mute User'}
+        tone="amber"
+        busy={actionBusy}
+        onConfirm={() => void handleConfirmMuteToggle()}
+        onCancel={() => {
+          if (!actionBusy) setMuteConfirmUser(null);
+        }}
+      />
+
       {/* Ban / Unban Confirmation Modal */}
       <ConfirmModal
         open={Boolean(banConfirmUser)}
@@ -1479,17 +1670,25 @@ export function UsersModule({
         }}
       />
 
-      {/* Strict Delete Confirmation Modal */}
+      {/* Delete / Restore Confirmation Modal */}
       <ConfirmModal
         open={Boolean(deleteConfirmUser)}
-        title={deleteConfirmUser ? `Permanently Delete ${deleteConfirmUser.name}?` : ''}
-        description={
+        title={
           deleteConfirmUser
-            ? `Are you sure you want to permanently delete ${deleteConfirmUser.name} (ID: ${deleteConfirmUser.uid})? This removes the user record from the live database and cannot be undone.`
+            ? deleteTargetIsDeleted
+              ? `Restore ${deleteConfirmUser.name}?`
+              : `Delete ${deleteConfirmUser.name}?`
             : ''
         }
-        confirmLabel="Delete Permanently"
-        tone="danger"
+        description={
+          deleteConfirmUser
+            ? deleteTargetIsDeleted
+              ? `Restore ${deleteConfirmUser.name} (ID: ${deleteConfirmUser.uid}) back to Active status in the HoneyBee app?`
+              : `Are you sure you want to delete ${deleteConfirmUser.name} (ID: ${deleteConfirmUser.uid})? This marks the account as Deleted in the live database so the HoneyBee app signs them out immediately.`
+            : ''
+        }
+        confirmLabel={deleteTargetIsDeleted ? 'Restore User' : 'Confirm Delete'}
+        tone={deleteTargetIsDeleted ? 'amber' : 'danger'}
         busy={actionBusy}
         onConfirm={() => void handleConfirmDelete()}
         onCancel={() => {

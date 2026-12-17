@@ -14,22 +14,27 @@ import {
   LayoutDashboard,
   LayoutGrid,
   LogOut,
+  Megaphone,
   Menu,
   MessageSquare,
   Moon,
   PhoneCall,
+  Scale,
   Settings,
+  SlidersHorizontal,
   Smartphone,
   Sun,
   Tags,
   TrendingUp,
   Users,
+  Video,
   Wallet,
   X,
 } from 'lucide-react';
 import type { ModuleKey } from '../../types/honybee';
 import { useAuth } from '../../context/AuthContext';
 import { useFirebaseData } from '../../context/FirebaseDataContext';
+import { applyAdminTheme, getStoredAdminTheme, type AdminThemeMode } from '../../utils/theme';
 import { BrandMark } from '../ui/BrandMark';
 import {
   RequestNotificationsBell,
@@ -64,13 +69,18 @@ const MODULE_TITLES: Record<ModuleKey, string> = {
   users: 'Users & Profiles',
   categories: 'Room Categories',
   monetization: 'Coins & Recharge Packs',
+  economySettings: 'Coin & Economy Settings',
+  meetingAudit: 'Meeting Coin Audit',
+  withdrawals: 'Withdrawals',
   giftsStore: 'Gifts & Store',
   aiChatbots: 'AI Companions',
   hosts: 'Hosts & Payouts',
+  communities: 'Communities & Broadcasts',
   chats: 'Live Chats & Photos',
   likes: 'Likes & Matches',
   transactions: 'Wallet History',
   calls: 'Voice & Video Calls',
+  liveMeetings: 'Live & Meetings',
   media: 'Promo Banners & Media',
   push: 'Push Notifications',
   appUpdate: 'App Updates',
@@ -79,8 +89,6 @@ const MODULE_TITLES: Record<ModuleKey, string> = {
 };
 
 const PRIMARY_BOTTOM_KEYS: ModuleKey[] = ['overview', 'users', 'hosts', 'appUpdate'];
-
-const THEME_STORAGE_KEY = 'honeybee_admin_theme';
 
 export function AdminShell({
   activeModule,
@@ -103,33 +111,18 @@ export function AdminShell({
     hostApplications,
     hostWithdrawals,
     rechargeRequests,
+    liveStreams,
+    liveMeetings,
+    communities,
+    meetingAuditRows,
   } = useFirebaseData();
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [adminTheme, setAdminTheme] = useState<'dark' | 'light'>(() => {
-    try {
-      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-      return saved === 'light' ? 'light' : 'dark';
-    } catch {
-      return 'dark';
-    }
-  });
+  const [adminTheme, setAdminTheme] = useState<AdminThemeMode>(() => getStoredAdminTheme());
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (adminTheme === 'light') {
-      root.classList.add('light-mode');
-      root.classList.remove('dark');
-    } else {
-      root.classList.remove('light-mode');
-      root.classList.add('dark');
-    }
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, adminTheme);
-    } catch {
-      // Ignore storage restrictions
-    }
+    applyAdminTheme(adminTheme);
   }, [adminTheme]);
 
   // Lock body scroll when mobile drawer is open
@@ -148,8 +141,15 @@ export function AdminShell({
   const totalHostAttentionCount = pendingHostAppsCount + pendingWithdrawalsCount;
   const totalAttentionToday = totalHostAttentionCount + pendingRechargesCount;
 
+  const aiPersonaIds = new Set(aiPersonas.map((p) => p.id));
+  const humanUsersCount = users.filter(
+    (u) => !u.isAiBot && u.role.toLowerCase() !== 'ai_bot' && !aiPersonaIds.has(u.uid)
+  ).length;
   const activeBotsCount =
     aiPersonas.length > 0 ? aiPersonas.length : users.filter((u) => u.isAiBot).length;
+  const activeLiveAndMeetingCount =
+    liveStreams.filter((s) => s.status === 'live').length +
+    liveMeetings.filter((m) => m.status === 'live').length;
 
   const navGroups: NavGroup[] = [
     {
@@ -180,7 +180,7 @@ export function AdminShell({
           key: 'users',
           label: 'Users & Profiles',
           icon: Users,
-          count: users.length,
+          count: humanUsersCount,
         },
         {
           id: 'aiChatbots',
@@ -203,13 +203,25 @@ export function AdminShell({
           attentionCount: pendingRechargesCount > 0 ? pendingRechargesCount : undefined,
         },
         {
+          id: 'economySettings',
+          key: 'economySettings',
+          label: 'Coin & Economy Settings',
+          icon: SlidersHorizontal,
+        },
+        {
           id: 'withdrawals',
-          key: 'hosts',
+          key: 'withdrawals',
           label: 'Withdrawals',
           icon: Wallet,
           count: hostWithdrawals.length,
           attentionCount: pendingWithdrawalsCount > 0 ? pendingWithdrawalsCount : undefined,
-          requestShortcut: 'withdrawal',
+        },
+        {
+          id: 'meetingAudit',
+          key: 'meetingAudit',
+          label: 'Meeting Coin Audit',
+          icon: Scale,
+          count: meetingAuditRows.length,
         },
         {
           id: 'transactions',
@@ -230,6 +242,21 @@ export function AdminShell({
     {
       groupLabel: 'Activity & Moderation',
       items: [
+        {
+          id: 'communities',
+          key: 'communities',
+          label: 'Communities & Broadcasts',
+          icon: Megaphone,
+          count: communities.length,
+        },
+        {
+          id: 'liveMeetings',
+          key: 'liveMeetings',
+          label: 'Live & Meetings',
+          icon: Video,
+          count: liveStreams.length + liveMeetings.length,
+          attentionCount: activeLiveAndMeetingCount > 0 ? activeLiveAndMeetingCount : undefined,
+        },
         { id: 'chats', key: 'chats', label: 'Live Chats & Photos', icon: MessageSquare, count: chats.length },
         { id: 'calls', key: 'calls', label: 'Voice & Video Calls', icon: PhoneCall, count: calls.length },
         { id: 'likes', key: 'likes', label: 'Likes & Matches', icon: Heart, count: likes.length },
@@ -281,7 +308,8 @@ export function AdminShell({
             const Icon = item.icon;
             const active =
               item.id === 'withdrawals'
-                ? activeModule === 'hosts' && activeHostsSubTab === 'payouts'
+                ? activeModule === 'withdrawals' ||
+                  (activeModule === 'hosts' && activeHostsSubTab === 'payouts')
                 : item.id === 'hosts'
                   ? activeModule === 'hosts' && activeHostsSubTab !== 'payouts'
                   : activeModule === item.key;

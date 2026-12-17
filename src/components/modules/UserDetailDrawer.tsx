@@ -16,6 +16,8 @@ import {
   Star,
   Trash2,
   Upload,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -45,7 +47,9 @@ export function UserDetailDrawer({
     updateUserProfile,
     adjustUserCoins,
     setUserBanState,
+    setUserMuteState,
     deleteUser,
+    restoreDeletedUser,
     toggleAiPersonaFreeMode,
     personaGalleries,
     userRatings,
@@ -80,6 +84,8 @@ export function UserDetailDrawer({
   const [banReason, setBanReason] = useState('');
   const [confirmBan, setConfirmBan] = useState(false);
   const [banBusy, setBanBusy] = useState(false);
+  const [confirmMute, setConfirmMute] = useState(false);
+  const [muteBusy, setMuteBusy] = useState(false);
 
   const [pushTitle, setPushTitle] = useState('');
   const [pushBody, setPushBody] = useState('');
@@ -241,6 +247,24 @@ export function UserDetailDrawer({
     }
   };
 
+  const handleToggleMuteConfirmed = async () => {
+    setMuteBusy(true);
+    try {
+      const nextMute = !user.isMuted;
+      await setUserMuteState(user.uid, nextMute, banReason || 'Muted by Admin');
+      toast(
+        'success',
+        nextMute ? 'User muted in real time' : 'User unmuted',
+        `${user.name} is now ${nextMute ? 'muted across the HoneyBee app' : 'able to speak and message again'}.`
+      );
+      setConfirmMute(false);
+    } catch (err) {
+      toast('error', 'Failed to update mute status', err instanceof Error ? err.message : undefined);
+    } finally {
+      setMuteBusy(false);
+    }
+  };
+
   const handleDirectPush = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token) return;
@@ -281,12 +305,16 @@ export function UserDetailDrawer({
   const handleDeleteUser = async () => {
     setDeleting(true);
     try {
-      await deleteUser(user.uid);
-      toast('success', 'User deleted', `Removed account for ${user.name}`);
+      if (user.isDeleted) {
+        await restoreDeletedUser(user.uid);
+        toast('success', 'User restored', `${user.name} is active again.`);
+      } else {
+        await deleteUser(user.uid);
+        toast('success', 'User marked Deleted', `Synced deletion flags to ${user.name}'s account.`);
+      }
       setConfirmDelete(false);
-      onClose();
     } catch (err) {
-      toast('error', 'Delete failed', err instanceof Error ? err.message : undefined);
+      toast('error', 'Action failed', err instanceof Error ? err.message : undefined);
     } finally {
       setDeleting(false);
     }
@@ -923,6 +951,28 @@ export function UserDetailDrawer({
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
+                  onClick={() => setConfirmMute(true)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
+                    user.isMuted
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                      : 'border border-amber-500/35 bg-amber-500/12 text-amber-300 hover:bg-amber-500/20'
+                  }`}
+                >
+                  {user.isMuted ? (
+                    <>
+                      <Volume2 className="h-3.5 w-3.5" />
+                      Unmute User
+                    </>
+                  ) : (
+                    <>
+                      <VolumeX className="h-3.5 w-3.5" />
+                      Mute User
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setConfirmBan(true)}
                   className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
                     user.isBanned
@@ -949,7 +999,7 @@ export function UserDetailDrawer({
                   className="inline-flex items-center gap-2 rounded-xl border border-rose-500/25 bg-transparent px-4 py-2 text-xs font-medium text-rose-400 hover:bg-rose-500/10 transition-colors"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Delete User Account
+                  {user.isDeleted ? 'Restore Deleted User' : 'Delete User Account'}
                 </button>
               </div>
             </section>
@@ -992,11 +1042,30 @@ export function UserDetailDrawer({
       />
 
       <ConfirmModal
+        open={confirmMute}
+        title={user.isMuted ? `Unmute ${user.name}?` : `Mute ${user.name}?`}
+        description={
+          user.isMuted
+            ? 'This immediately unmutes the user in the HoneyBee app.'
+            : `This immediately mutes ${user.name} across chats, voice, and live rooms in the HoneyBee app.`
+        }
+        confirmLabel={user.isMuted ? 'Unmute User' : 'Confirm Mute'}
+        tone="amber"
+        busy={muteBusy}
+        onConfirm={() => void handleToggleMuteConfirmed()}
+        onCancel={() => setConfirmMute(false)}
+      />
+
+      <ConfirmModal
         open={confirmDelete}
-        title={`Delete ${user.name}?`}
-        description={`This permanently removes ${user.name}'s account from the app. This action cannot be undone.`}
-        confirmLabel="Delete Permanently"
-        tone="danger"
+        title={user.isDeleted ? `Restore ${user.name}?` : `Delete ${user.name}?`}
+        description={
+          user.isDeleted
+            ? `This restores ${user.name}'s account back to Active status.`
+            : `This marks ${user.name}'s account as Deleted in the shared database so the HoneyBee app logs them out and hides their profile immediately.`
+        }
+        confirmLabel={user.isDeleted ? 'Restore Account' : 'Confirm Delete'}
+        tone={user.isDeleted ? 'amber' : 'danger'}
         busy={deleting}
         onConfirm={() => void handleDeleteUser()}
         onCancel={() => setConfirmDelete(false)}

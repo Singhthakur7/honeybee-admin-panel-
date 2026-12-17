@@ -7,17 +7,22 @@ import { AppUpdateModule } from './components/modules/AppUpdateModule';
 import { CallsModule } from './components/modules/CallsModule';
 import { CategoriesModule } from './components/modules/CategoriesModule';
 import { ChatsModule } from './components/modules/ChatsModule';
+import { CommunitiesModule } from './components/modules/CommunitiesModule';
 import { DbExplorerModule } from './components/modules/DbExplorerModule';
+import { EconomySettingsModule } from './components/modules/EconomySettingsModule';
 import { GiftsStoreModule } from './components/modules/GiftsStoreModule';
 import { HostsModule } from './components/modules/HostsModule';
 import { LikesModule } from './components/modules/LikesModule';
+import { LiveMeetingsModule } from './components/modules/LiveMeetingsModule';
 import { MediaBannersModule } from './components/modules/MediaBannersModule';
+import { MeetingAuditModule } from './components/modules/MeetingAuditModule';
 import { MonetizationModule } from './components/modules/MonetizationModule';
 import { OverviewModule } from './components/modules/OverviewModule';
 import { PushCenterModule } from './components/modules/PushCenterModule';
 import { SettingsModule } from './components/modules/SettingsModule';
 import { TransactionsModule } from './components/modules/TransactionsModule';
 import { UsersModule } from './components/modules/UsersModule';
+import { WithdrawalsModule } from './components/modules/WithdrawalsModule';
 import { LightboxModal } from './components/ui/LightboxModal';
 import { RawJsonDrawer } from './components/ui/RawJsonDrawer';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -56,9 +61,7 @@ function AdminWorkspace() {
       setActiveHostsSubTab('applications');
       setActiveModule('hosts');
     } else if (category === 'withdrawal') {
-      setHostsTargetSubTab('payouts');
-      setActiveHostsSubTab('payouts');
-      setActiveModule('hosts');
+      setActiveModule('withdrawals');
     } else if (category === 'payment') {
       setActiveModule('monetization');
       setFocusRechargesSignal((n) => n + 1);
@@ -117,6 +120,15 @@ function AdminWorkspace() {
             focusRechargesSignal={focusRechargesSignal}
           />
         )}
+        {activeModule === 'economySettings' && (
+          <EconomySettingsModule onPreviewImage={setLightboxImage} />
+        )}
+        {activeModule === 'meetingAudit' && (
+          <MeetingAuditModule onInspectUser={handleJumpToUser} />
+        )}
+        {activeModule === 'withdrawals' && (
+          <WithdrawalsModule onInspectUser={handleJumpToUser} />
+        )}
         {activeModule === 'giftsStore' && (
           <GiftsStoreModule
             onOpenRawJson={setRawJsonTarget}
@@ -152,6 +164,12 @@ function AdminWorkspace() {
         )}
         {activeModule === 'calls' && (
           <CallsModule onOpenRawJson={setRawJsonTarget} />
+        )}
+        {activeModule === 'communities' && (
+          <CommunitiesModule onInspectUser={handleJumpToUser} />
+        )}
+        {activeModule === 'liveMeetings' && (
+          <LiveMeetingsModule onInspectUser={handleJumpToUser} />
         )}
         {activeModule === 'media' && (
           <MediaBannersModule

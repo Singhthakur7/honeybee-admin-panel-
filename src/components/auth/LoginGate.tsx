@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { toSafeErrorMessage } from '../../utils/apiError';
+import { applyAdminTheme, getStoredAdminTheme } from '../../utils/theme';
 import { BrandMark } from '../ui/BrandMark';
 
 export function LoginGate() {
@@ -13,6 +14,10 @@ export function LoginGate() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    applyAdminTheme(getStoredAdminTheme());
+  }, []);
 
   useEffect(() => {
     if (!emailTouched && runtimeConfig.adminEmail) {

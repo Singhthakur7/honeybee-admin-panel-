@@ -72,6 +72,7 @@ export function GiftsStoreModule({ onPreviewImage }: GiftsStoreModuleProps) {
   const [giftEmoji, setGiftEmoji] = useState('🎁');
   const [giftImageUrl, setGiftImageUrl] = useState('');
   const [giftPrice, setGiftPrice] = useState('25');
+  const [giftHostShare, setGiftHostShare] = useState('50');
   const [giftActive, setGiftActive] = useState(true);
   const [uploadingGiftImg, setUploadingGiftImg] = useState(false);
   const [savingGift, setSavingGift] = useState(false);
@@ -103,6 +104,7 @@ export function GiftsStoreModule({ onPreviewImage }: GiftsStoreModuleProps) {
     setGiftEmoji('🎁');
     setGiftImageUrl('');
     setGiftPrice('25');
+    setGiftHostShare('50');
     setGiftActive(true);
   };
 
@@ -112,6 +114,7 @@ export function GiftsStoreModule({ onPreviewImage }: GiftsStoreModuleProps) {
     setGiftEmoji(g.emoji);
     setGiftImageUrl(g.imageUrl);
     setGiftPrice(String(g.coinPrice));
+    setGiftHostShare(String(g.hostSharePercent ?? 50));
     setGiftActive(g.isActive);
   };
 
@@ -146,6 +149,7 @@ export function GiftsStoreModule({ onPreviewImage }: GiftsStoreModuleProps) {
         emoji: giftEmoji.trim() || '🎁',
         imageUrl: giftImageUrl.trim(),
         coinPrice: Math.max(1, Math.round(Number(giftPrice) || 10)),
+        hostSharePercent: Math.min(100, Math.max(0, Number(giftHostShare) || 50)),
         isActive: giftActive,
       });
       toast('success', editingGiftId ? 'Gift updated' : 'Gift added');
@@ -347,7 +351,7 @@ export function GiftsStoreModule({ onPreviewImage }: GiftsStoreModuleProps) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 items-end">
+            <div className="grid grid-cols-3 gap-3 items-end">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-zinc-300">
                   Coin Price
@@ -358,10 +362,24 @@ export function GiftsStoreModule({ onPreviewImage }: GiftsStoreModuleProps) {
                   min={1}
                   value={giftPrice}
                   onChange={(e) => setGiftPrice(e.target.value)}
-                  className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-100 tabular-nums focus:border-amber-500/60 focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3 py-2.5 text-sm text-zinc-100 tabular-nums focus:border-amber-500/60 focus:outline-none"
                 />
               </div>
-              <label className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#09090B] px-3.5 py-2.5 cursor-pointer">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Host Share %
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  max={100}
+                  value={giftHostShare}
+                  onChange={(e) => setGiftHostShare(e.target.value)}
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#09090B] px-3 py-2.5 text-sm text-zinc-100 tabular-nums focus:border-amber-500/60 focus:outline-none"
+                />
+              </div>
+              <label className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#09090B] px-3 py-2.5 cursor-pointer">
                 <span className="text-xs font-medium text-zinc-300">Active</span>
                 <input
                   type="checkbox"

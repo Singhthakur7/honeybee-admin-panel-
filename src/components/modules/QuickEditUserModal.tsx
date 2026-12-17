@@ -6,7 +6,7 @@ import type { NormalizedUser } from '../../types/honybee';
 import { toSafeErrorMessage } from '../../utils/apiError';
 import { UserAvatar } from '../ui/UserAvatar';
 
-export type StandardizedUserStatus = 'active' | 'inactive' | 'banned';
+export type StandardizedUserStatus = 'active' | 'muted' | 'inactive' | 'banned' | 'deleted';
 
 export function getUserRawString(raw: Record<string, unknown>, keys: string[]): string {
   for (const key of keys) {
@@ -59,9 +59,19 @@ export function getUserAiCompanion(user: NormalizedUser): boolean {
 
 export function getUserStatus(user: NormalizedUser): StandardizedUserStatus {
   const rawStatus =
-    typeof user.raw.status === 'string' ? user.raw.status.trim().toLowerCase() : '';
+    typeof user.raw.accountStatus === 'string'
+      ? user.raw.accountStatus.trim().toLowerCase()
+      : typeof user.raw.status === 'string'
+        ? user.raw.status.trim().toLowerCase()
+        : '';
+  if (user.isDeleted || user.raw.isDeleted === true || rawStatus === 'deleted') {
+    return 'deleted';
+  }
   if (user.isBanned || rawStatus === 'banned' || rawStatus === 'blocked') {
     return 'banned';
+  }
+  if (user.isMuted || user.raw.isMuted === true || rawStatus === 'muted') {
+    return 'muted';
   }
   if (user.raw.isActive === false || rawStatus === 'inactive' || rawStatus === 'suspended') {
     return 'inactive';
@@ -138,7 +148,9 @@ export function QuickEditUserModal({
     const nextIncomeInr = Math.max(0, Math.round(Number(incomeInrInput) || 0));
     const nextIsHost = role === 'host';
     const isBanned = status === 'banned';
-    const isActive = status === 'active';
+    const isMuted = status === 'muted';
+    const isDeleted = status === 'deleted';
+    const isActive = status === 'active' || status === 'muted';
 
     setSaving(true);
     try {
@@ -163,7 +175,6 @@ export function QuickEditUserModal({
         isVerifiedHost: greenTick,
         verifiedHost: greenTick,
         greenTick,
-        isAiBot: aiCompanion,
         isAiCompanion: aiCompanion,
         aiAvatarEnabled: aiCompanion,
         aiAvatarMode: aiCompanion ? 'auto' : 'manual',
@@ -171,9 +182,16 @@ export function QuickEditUserModal({
         hostWalletInr: nextIncomeInr,
         isBanned,
         banned: isBanned,
+        isMuted,
+        muted: isMuted,
+        isDeleted,
+        deleted: isDeleted,
+        accountStatus: status,
         status,
         isActive,
         bannedAt: isBanned ? (user.raw.bannedAt ?? Date.now()) : null,
+        mutedAt: isMuted ? (user.raw.mutedAt ?? Date.now()) : null,
+        deletedAt: isDeleted ? (user.raw.deletedAt ?? Date.now()) : null,
         banReason: isBanned ? user.banReason || 'Restricted by admin' : '',
       };
 
@@ -319,8 +337,10 @@ export function QuickEditUserModal({
                 className="min-h-[42px] w-full rounded-xl border border-white/[0.08] bg-[#090B10] px-3.5 py-2 text-sm text-zinc-100 focus:border-amber-500/60 focus:outline-none"
               >
                 <option value="active">Active (Visible in App)</option>
+                <option value="muted">Muted (Chat / Voice Restricted)</option>
                 <option value="inactive">Inactive (Hidden in App)</option>
                 <option value="banned">Banned (Blocked &amp; Hidden)</option>
+                <option value="deleted">Deleted (Account Removed)</option>
               </select>
             </div>
 

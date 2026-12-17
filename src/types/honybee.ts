@@ -4,12 +4,17 @@ export type ModuleKey =
   | 'aiChatbots'
   | 'categories'
   | 'monetization'
+  | 'economySettings'
+  | 'meetingAudit'
+  | 'withdrawals'
   | 'giftsStore'
   | 'hosts'
+  | 'communities'
   | 'chats'
   | 'likes'
   | 'transactions'
   | 'calls'
+  | 'liveMeetings'
   | 'media'
   | 'push'
   | 'appUpdate'
@@ -35,6 +40,10 @@ export interface NormalizedUser {
   isOnline: boolean;
   isBanned: boolean;
   banReason: string;
+  isMuted: boolean;
+  muteReason: string;
+  isDeleted: boolean;
+  accountStatus: 'active' | 'muted' | 'inactive' | 'banned' | 'deleted';
   isVerified: boolean;
   isAiBot: boolean;
   isFreeAI: boolean;
@@ -214,6 +223,8 @@ export interface AiPersona {
   isOnline: boolean;
   isActive: boolean;
   isFreeAI: boolean;
+  sortOrder: number;
+  showInLiveTab: boolean;
   gallery: PersonaPhoto[];
   createdAt: number | null;
   raw: Record<string, unknown>;
@@ -248,6 +259,13 @@ export interface MonetizationConfig {
   directHostReferralBonusInr: number;
   referralLevelPercents: number[];
   minWithdrawalInr: number;
+  minWithdrawalCoins: number;
+  inrPer1000Coins: number;
+  attendanceRewardCoinsPerMin: number;
+  activityRewardsEnabled: boolean;
+  paidLiveChatCoins: number;
+  paidVoiceMicQuestionCoins: number;
+  hostFundedAttendanceOnly: boolean;
   chatRetentionLimit: number;
 }
 
@@ -289,6 +307,7 @@ export interface ChatGift {
   emoji: string;
   imageUrl: string;
   coinPrice: number;
+  hostSharePercent: number;
   isActive: boolean;
 }
 
@@ -406,6 +425,8 @@ export interface HostWithdrawal {
   paidAt: number | null;
   createdAt: number | null;
   updatedAt: number | null;
+  rawPath?: string;
+  source?: 'hostWithdrawals' | 'withdrawalRequests' | 'withdrawals';
   raw: Record<string, unknown>;
 }
 
@@ -529,6 +550,11 @@ export interface RawNodeMap {
   violations: unknown;
   rechargeRequests: unknown;
   hostDutyLogs: unknown;
+  communities: unknown;
+  communityPosts: unknown;
+  inAppBroadcasts: unknown;
+  broadcastAlerts: unknown;
+  withdrawalRequests: unknown;
 }
 
 export interface AppUpdateRelease {
@@ -543,4 +569,145 @@ export interface AppUpdateRelease {
 export interface AppUpdateHistoryItem extends AppUpdateRelease {
   id: string;
 }
+
+export interface LiveStreamItem {
+  id: string;
+  hostUid: string;
+  hostName: string;
+  title: string;
+  agenda: string;
+  status: 'live' | 'scheduled' | 'ended';
+  scheduledAt: number | null;
+  startedAt: number | null;
+  endedAt: number | null;
+  viewerCount: number;
+  forceEndedByAdmin: boolean;
+  rawPath: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LiveMeetingItem {
+  id: string;
+  hostUid: string;
+  hostName: string;
+  title: string;
+  agenda: string;
+  status: 'live' | 'scheduled' | 'ended';
+  waitingRoomEnabled: boolean;
+  waitingCount: number;
+  activeParticipantCount: number;
+  pdfPresentationActive: boolean;
+  pdfTitle: string;
+  scheduledAt: number | null;
+  startedAt: number | null;
+  endedAt: number | null;
+  forceEndedByAdmin: boolean;
+  bannedUids: string[];
+  rawPath: string;
+  raw: Record<string, unknown>;
+}
+
+export interface MeetingBanRecord {
+  id: string;
+  uid: string;
+  userName: string;
+  scope: 'global' | 'meeting';
+  meetingId: string;
+  meetingTitle: string;
+  reason: string;
+  bannedBy: string;
+  bannedAt: number | null;
+  rawPath: string;
+  raw: Record<string, unknown>;
+}
+
+export interface MeetingAttendanceRecord {
+  id: string;
+  meetingId: string;
+  meetingTitle: string;
+  hostName: string;
+  uid: string;
+  userName: string;
+  joinTime: number | null;
+  leaveTime: number | null;
+  totalActiveMinutes: number;
+  coinsEarned: number;
+  rawPath: string;
+  raw: Record<string, unknown>;
+}
+
+export interface CommunityItem {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  ownerUid: string;
+  ownerName: string;
+  avatarUrl: string;
+  memberCount: number;
+  broadcastOnly: boolean;
+  isActive: boolean;
+  createdAt: number | null;
+  updatedAt: number | null;
+  rawPath: string;
+  raw: Record<string, unknown>;
+}
+
+export type BroadcastMediaType = 'text' | 'photo' | 'voice' | 'pdf' | 'live_meeting_alert';
+
+export interface CommunityPostItem {
+  id: string;
+  communityId: string;
+  authorUid: string;
+  authorName: string;
+  type: BroadcastMediaType;
+  text: string;
+  mediaUrl: string;
+  mediaTitle: string;
+  meetingId: string;
+  isBroadcast: boolean;
+  createdAt: number | null;
+  rawPath: string;
+  raw: Record<string, unknown>;
+}
+
+export interface InAppBroadcastAlert {
+  id: string;
+  title: string;
+  message: string;
+  type: BroadcastMediaType;
+  targetScope: 'all' | 'community';
+  communityId: string;
+  communityName: string;
+  mediaUrl: string;
+  mediaTitle: string;
+  meetingId: string;
+  sentPush: boolean;
+  createdBy: string;
+  createdAt: number | null;
+  rawPath: string;
+  raw: Record<string, unknown>;
+}
+
+export interface MeetingAuditRow {
+  meetingId: string;
+  meetingTitle: string;
+  hostUid: string;
+  hostName: string;
+  status: 'live' | 'scheduled' | 'ended';
+  startedAt: number | null;
+  startingCoinBalance: number;
+  totalAttendeeMinutesFunded: number;
+  hostDeductedCoins: number;
+  attendeeCreditedCoins: number;
+  varianceCoins: number;
+  hostPaidChatCoinsEarned: number;
+  hostPaidVoiceCoinsEarned: number;
+  hostGiftsCoinsEarned: number;
+  totalHostCoinsEarned: number;
+  payoutTxCount: number;
+  rewardTxCount: number;
+}
+
+
 

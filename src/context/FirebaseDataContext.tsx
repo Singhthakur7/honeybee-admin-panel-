@@ -9,15 +9,24 @@ import type {
   AppCategory,
   AppConfig,
   AppThemeConfig,
+  BroadcastMediaType,
   ChatGift,
   CoinPack,
+  CommunityItem,
+  CommunityPostItem,
   HostApplication,
   HostDutyLogEntry,
   HostDutyRulesConfig,
   HostEarningEntry,
   HostSettingsConfig,
   HostWithdrawal,
+  InAppBroadcastAlert,
+  LiveMeetingItem,
+  LiveStreamItem,
   MediaItem,
+  MeetingAttendanceRecord,
+  MeetingAuditRow,
+  MeetingBanRecord,
   MonetizationConfig,
   NormalizedCall,
   NormalizedChatThread,
@@ -35,22 +44,30 @@ import type {
   ViolationRecord,
 } from '../types/honybee';
 import {
+  buildMeetingAuditLedger,
   collectMediaItems,
   DEFAULT_APP_CONFIG,
   DEFAULT_CATEGORIES,
   DEFAULT_STARTER_COIN_PACKS,
   DEFAULT_STARTER_GIFTS,
   isRecord,
+  mergeAllWithdrawals,
   normalizeAdminNotifications,
   normalizeAiPersonas,
   normalizeAllCalls,
   normalizeAppConfig,
   normalizeChatsAndUserChats,
+  normalizeCommunities,
+  normalizeCommunityPosts,
   normalizeHostApplications,
   normalizeHostDutyLogs,
   normalizeHostEarnings,
-  normalizeHostWithdrawals,
+  normalizeInAppBroadcasts,
   normalizeLikes,
+  normalizeLiveMeetings,
+  normalizeLiveStreams,
+  normalizeMeetingAttendance,
+  normalizeMeetingBans,
   normalizePersonaGalleries,
   normalizeRechargeRequests,
   normalizeReferralEarnings,
@@ -91,6 +108,34 @@ export interface SaveAiPersonaInput {
   isOnline: boolean;
   isActive: boolean;
   isFreeAI?: boolean;
+  sortOrder?: number;
+  showInLiveTab?: boolean;
+}
+
+export interface SaveCommunityInput {
+  id?: string;
+  name: string;
+  description: string;
+  category: string;
+  ownerUid: string;
+  ownerName: string;
+  avatarUrl: string;
+  memberCount: number;
+  broadcastOnly: boolean;
+  isActive: boolean;
+}
+
+export interface SendInAppBroadcastInput {
+  title: string;
+  message: string;
+  type: BroadcastMediaType;
+  targetScope: 'all' | 'community';
+  communityId?: string;
+  communityName?: string;
+  mediaUrl?: string;
+  mediaTitle?: string;
+  meetingId?: string;
+  sentPush: boolean;
 }
 
 interface FirebaseDataContextValue {
@@ -119,6 +164,14 @@ interface FirebaseDataContextValue {
   violations: ViolationRecord[];
   rechargeRequests: RechargeRequest[];
   hostDutyLogs: Record<string, HostDutyLogEntry[]>;
+  liveStreams: LiveStreamItem[];
+  liveMeetings: LiveMeetingItem[];
+  meetingBans: MeetingBanRecord[];
+  meetingAttendance: MeetingAttendanceRecord[];
+  communities: CommunityItem[];
+  communityPosts: CommunityPostItem[];
+  inAppBroadcasts: InAppBroadcastAlert[];
+  meetingAuditRows: MeetingAuditRow[];
   updateUserProfile: (uid: string, patch: Record<string, unknown>) => Promise<void>;
   adjustUserCoins: (params: {
     user: NormalizedUser;
@@ -126,17 +179,29 @@ interface FirebaseDataContextValue {
     reason: string;
   }) => Promise<void>;
   setUserBanState: (uid: string, banned: boolean, reason: string) => Promise<void>;
+  setUserMuteState: (uid: string, muted: boolean, reason?: string) => Promise<void>;
   deleteUser: (uid: string) => Promise<void>;
+  restoreDeletedUser: (uid: string) => Promise<void>;
   deleteMessage: (rawPath: string) => Promise<void>;
   deleteChatThread: (thread: NormalizedChatThread) => Promise<void>;
   deleteLike: (rawPath: string) => Promise<void>;
   forceEndCall: (call: NormalizedCall) => Promise<void>;
+  forceEndLiveStream: (stream: LiveStreamItem) => Promise<void>;
+  forceEndLiveMeeting: (meeting: LiveMeetingItem) => Promise<void>;
+  unbanFromMeetingOrGlobal: (ban: MeetingBanRecord) => Promise<void>;
+  addGlobalMeetingBan: (params: { uid: string; userName: string; reason: string }) => Promise<void>;
+  saveCommunity: (input: SaveCommunityInput) => Promise<string>;
+  deleteCommunity: (community: CommunityItem) => Promise<void>;
+  deleteCommunityPost: (post: CommunityPostItem) => Promise<void>;
+  sendInAppBroadcast: (input: SendInAppBroadcastInput) => Promise<string>;
+  deleteInAppBroadcast: (alert: InAppBroadcastAlert) => Promise<void>;
   saveAppConfig: (config: CoreAppConfigInput) => Promise<void>;
   saveGroqApiKey: (apiKey: string) => Promise<void>;
   saveAiBotConfig: (aiBot: AiBotConfig) => Promise<void>;
   saveReceptionistConfig: (receptionist: ReceptionistConfig) => Promise<void>;
   saveAnshikaConfig: (anshika: AnshikaVoiceConfig) => Promise<void>;
   saveAiPersona: (persona: SaveAiPersonaInput) => Promise<void>;
+  reorderAiPersonas: (orderedBotIds: string[]) => Promise<void>;
   toggleAiPersonaFreeMode: (botId: string, isFreeAI: boolean) => Promise<void>;
   deleteAiPersona: (botId: string) => Promise<void>;
   saveAppTheme: (theme: AppThemeConfig) => Promise<void>;
@@ -144,7 +209,8 @@ interface FirebaseDataContextValue {
   seedDefaultCategories: () => Promise<void>;
   saveCategory: (category: AppCategory) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
-  saveMonetization: (config: MonetizationConfig) => Promise<void>;
+  saveMonetization: (config: Partial<MonetizationConfig> & Pick<MonetizationConfig, 'coinsPerInr' | 'perMessageCoinCharge' | 'humanHostReplyCoins' | 'aiAvatarReplyCoins' | 'followRewardCoins' | 'agencyWhatsappNumber' | 'agencyWhatsappTemplate' | 'voiceCallCoinsPerMin' | 'videoCallCoinsPerMin' | 'hostPayoutPercent' | 'aiAvatarHostSharePercent' | 'directHostReferralBonusInr' | 'referralLevelPercents' | 'minWithdrawalInr' | 'chatRetentionLimit'>) => Promise<void>;
+  saveCoinEconomySettings: (config: MonetizationConfig) => Promise<void>;
   seedDefaultCoinPacks: () => Promise<void>;
   saveCoinPack: (pack: CoinPack) => Promise<void>;
   deleteCoinPack: (id: string) => Promise<void>;
@@ -222,6 +288,22 @@ export function FirebaseDataProvider({
   const [rawViolations, setRawViolations] = useState<unknown>(null);
   const [rawRechargeRequests, setRawRechargeRequests] = useState<unknown>(null);
   const [rawHostDutyLogs, setRawHostDutyLogs] = useState<unknown>(null);
+  const [rawLiveStreams, setRawLiveStreams] = useState<unknown>(null);
+  const [rawLiveBroadcasts, setRawLiveBroadcasts] = useState<unknown>(null);
+  const [rawBroadcasts, setRawBroadcasts] = useState<unknown>(null);
+  const [rawLiveMeetings, setRawLiveMeetings] = useState<unknown>(null);
+  const [rawMeetings, setRawMeetings] = useState<unknown>(null);
+  const [rawMeetingBans, setRawMeetingBans] = useState<unknown>(null);
+  const [rawGlobalMeetingBans, setRawGlobalMeetingBans] = useState<unknown>(null);
+  const [rawMeetingAttendance, setRawMeetingAttendance] = useState<unknown>(null);
+  const [rawAttendanceReports, setRawAttendanceReports] = useState<unknown>(null);
+  const [rawCommunities, setRawCommunities] = useState<unknown>(null);
+  const [rawCommunityChannels, setRawCommunityChannels] = useState<unknown>(null);
+  const [rawCommunityPosts, setRawCommunityPosts] = useState<unknown>(null);
+  const [rawInAppBroadcasts, setRawInAppBroadcasts] = useState<unknown>(null);
+  const [rawBroadcastAlerts, setRawBroadcastAlerts] = useState<unknown>(null);
+  const [rawWithdrawalRequests, setRawWithdrawalRequests] = useState<unknown>(null);
+  const [rawWithdrawals, setRawWithdrawals] = useState<unknown>(null);
 
   const initializedConfigRef = useRef(false);
   const seededCategoriesRef = useRef(false);
@@ -538,6 +620,35 @@ export function FirebaseDataProvider({
       )
     );
 
+    // Real-time listeners for Live (1-Way), Live Meetings (2-Way), Bans & Attendance
+    // Uses safe fallback listener so optional/alias nodes do not trigger false global dbError banners
+    const listenOptionalNode = (path: string, setter: (val: unknown) => void) => {
+      unsubs.push(
+        onValue(
+          ref(db, path),
+          (snap) => setter(snap.val()),
+          () => setter(null)
+        )
+      );
+    };
+
+    listenOptionalNode('liveStreams', setRawLiveStreams);
+    listenOptionalNode('liveBroadcasts', setRawLiveBroadcasts);
+    listenOptionalNode('broadcasts', setRawBroadcasts);
+    listenOptionalNode('liveMeetings', setRawLiveMeetings);
+    listenOptionalNode('meetings', setRawMeetings);
+    listenOptionalNode('meetingBans', setRawMeetingBans);
+    listenOptionalNode('globalMeetingBans', setRawGlobalMeetingBans);
+    listenOptionalNode('meetingAttendance', setRawMeetingAttendance);
+    listenOptionalNode('attendanceReports', setRawAttendanceReports);
+    listenOptionalNode('communities', setRawCommunities);
+    listenOptionalNode('communityChannels', setRawCommunityChannels);
+    listenOptionalNode('communityPosts', setRawCommunityPosts);
+    listenOptionalNode('inAppBroadcasts', setRawInAppBroadcasts);
+    listenOptionalNode('broadcastAlerts', setRawBroadcastAlerts);
+    listenOptionalNode('withdrawalRequests', setRawWithdrawalRequests);
+    listenOptionalNode('withdrawals', setRawWithdrawals);
+
     const timer = window.setTimeout(() => setLoading(false), 3500);
 
     return () => {
@@ -582,6 +693,11 @@ export function FirebaseDataProvider({
       violations: rawViolations,
       rechargeRequests: rawRechargeRequests,
       hostDutyLogs: rawHostDutyLogs,
+      communities: rawCommunities,
+      communityPosts: rawCommunityPosts,
+      inAppBroadcasts: rawInAppBroadcasts,
+      broadcastAlerts: rawBroadcastAlerts,
+      withdrawalRequests: rawWithdrawalRequests,
     }),
     [
       rawUsers,
@@ -603,6 +719,11 @@ export function FirebaseDataProvider({
       rawViolations,
       rawRechargeRequests,
       rawHostDutyLogs,
+      rawCommunities,
+      rawCommunityPosts,
+      rawInAppBroadcasts,
+      rawBroadcastAlerts,
+      rawWithdrawalRequests,
     ]
   );
 
@@ -669,8 +790,13 @@ export function FirebaseDataProvider({
   );
 
   const hostWithdrawals = useMemo(
-    () => normalizeHostWithdrawals(rawHostWithdrawals),
-    [rawHostWithdrawals]
+    () =>
+      mergeAllWithdrawals([
+        { rootPath: 'hostWithdrawals', data: rawHostWithdrawals },
+        { rootPath: 'withdrawalRequests', data: rawWithdrawalRequests },
+        { rootPath: 'withdrawals', data: rawWithdrawals },
+      ]),
+    [rawHostWithdrawals, rawWithdrawalRequests, rawWithdrawals]
   );
 
   const hostEarnings = useMemo(
@@ -698,6 +824,83 @@ export function FirebaseDataProvider({
   const hostDutyLogs = useMemo(
     () => normalizeHostDutyLogs(rawHostDutyLogs),
     [rawHostDutyLogs]
+  );
+
+  const liveStreams = useMemo(
+    () =>
+      normalizeLiveStreams([
+        { rootPath: 'liveStreams', data: rawLiveStreams },
+        { rootPath: 'liveBroadcasts', data: rawLiveBroadcasts },
+        { rootPath: 'broadcasts', data: rawBroadcasts },
+      ]),
+    [rawLiveStreams, rawLiveBroadcasts, rawBroadcasts]
+  );
+
+  const liveMeetings = useMemo(
+    () =>
+      normalizeLiveMeetings([
+        { rootPath: 'liveMeetings', data: rawLiveMeetings },
+        { rootPath: 'meetings', data: rawMeetings },
+      ]),
+    [rawLiveMeetings, rawMeetings]
+  );
+
+  const meetingBans = useMemo(
+    () =>
+      normalizeMeetingBans(
+        [
+          { rootPath: 'meetingBans', data: rawMeetingBans },
+          { rootPath: 'globalMeetingBans', data: rawGlobalMeetingBans },
+        ],
+        liveMeetings
+      ),
+    [rawMeetingBans, rawGlobalMeetingBans, liveMeetings]
+  );
+
+  const meetingAttendance = useMemo(
+    () =>
+      normalizeMeetingAttendance(
+        [
+          { rootPath: 'meetingAttendance', data: rawMeetingAttendance },
+          { rootPath: 'attendanceReports', data: rawAttendanceReports },
+        ],
+        liveMeetings
+      ),
+    [rawMeetingAttendance, rawAttendanceReports, liveMeetings]
+  );
+
+  const communities = useMemo(
+    () =>
+      normalizeCommunities([
+        { rootPath: 'communities', data: rawCommunities },
+        { rootPath: 'communityChannels', data: rawCommunityChannels },
+      ]),
+    [rawCommunities, rawCommunityChannels]
+  );
+
+  const communityPosts = useMemo(
+    () => normalizeCommunityPosts(rawCommunityPosts),
+    [rawCommunityPosts]
+  );
+
+  const inAppBroadcasts = useMemo(
+    () =>
+      normalizeInAppBroadcasts([
+        { rootPath: 'inAppBroadcasts', data: rawInAppBroadcasts },
+        { rootPath: 'broadcastAlerts', data: rawBroadcastAlerts },
+      ]),
+    [rawInAppBroadcasts, rawBroadcastAlerts]
+  );
+
+  const meetingAuditRows = useMemo(
+    () =>
+      buildMeetingAuditLedger({
+        liveMeetings,
+        transactions,
+        meetingAttendance,
+        userMap,
+      }),
+    [liveMeetings, transactions, meetingAttendance, userMap]
   );
 
   const updateUserProfile = async (uid: string, patch: Record<string, unknown>) => {
@@ -748,19 +951,59 @@ export function FirebaseDataProvider({
   };
 
   const setUserBanState = async (uid: string, banned: boolean, reason: string) => {
+    const now = Date.now();
     await update(ref(db, `users/${uid}`), {
       isBanned: banned,
       banned,
+      accountStatus: banned ? 'banned' : 'active',
       status: banned ? 'banned' : 'active',
       isActive: !banned,
       banReason: banned ? reason.trim() || 'Violated community guidelines' : '',
-      bannedAt: banned ? Date.now() : null,
-      updatedAt: Date.now(),
+      bannedAt: banned ? now : null,
+      updatedAt: now,
+    });
+  };
+
+  const setUserMuteState = async (uid: string, muted: boolean, reason = '') => {
+    const now = Date.now();
+    await update(ref(db, `users/${uid}`), {
+      isMuted: muted,
+      muted,
+      muteReason: muted ? reason.trim() || 'Muted by Admin' : '',
+      mutedAt: muted ? now : null,
+      accountStatus: muted ? 'muted' : 'active',
+      status: muted ? 'muted' : 'active',
+      updatedAt: now,
     });
   };
 
   const deleteUser = async (uid: string) => {
-    await remove(ref(db, `users/${uid}`));
+    const now = Date.now();
+    await update(ref(db, `users/${uid}`), {
+      isDeleted: true,
+      deleted: true,
+      isActive: false,
+      isOnline: false,
+      accountStatus: 'deleted',
+      status: 'deleted',
+      deletedAt: now,
+      updatedAt: now,
+    });
+  };
+
+  const restoreDeletedUser = async (uid: string) => {
+    const now = Date.now();
+    await update(ref(db, `users/${uid}`), {
+      isDeleted: false,
+      deleted: false,
+      isActive: true,
+      isBanned: false,
+      banned: false,
+      accountStatus: 'active',
+      status: 'active',
+      deletedAt: null,
+      updatedAt: now,
+    });
   };
 
   const deleteMessage = async (rawPath: string) => {
@@ -791,6 +1034,176 @@ export function FirebaseDataProvider({
 
   const forceEndCall = async (call: NormalizedCall) => {
     await remove(ref(db, call.rawPath));
+  };
+
+  const forceEndLiveStream = async (stream: LiveStreamItem) => {
+    const now = Date.now();
+    await update(ref(db, stream.rawPath), {
+      forceEndedByAdmin: true,
+      status: 'ended',
+      isLive: false,
+      isActive: false,
+      endedAt: now,
+      updatedAt: now,
+    });
+  };
+
+  const forceEndLiveMeeting = async (meeting: LiveMeetingItem) => {
+    const now = Date.now();
+    await update(ref(db, meeting.rawPath), {
+      forceEndedByAdmin: true,
+      status: 'ended',
+      isLive: false,
+      isActive: false,
+      endedAt: now,
+      updatedAt: now,
+    });
+  };
+
+  const unbanFromMeetingOrGlobal = async (ban: MeetingBanRecord) => {
+    const ops: Promise<void>[] = [remove(ref(db, ban.rawPath))];
+    if (ban.scope === 'meeting' && ban.meetingId && ban.uid) {
+      ops.push(
+        remove(ref(db, `liveMeetings/${ban.meetingId}/bannedUsers/${ban.uid}`)).catch(() => {})
+      );
+      ops.push(
+        remove(ref(db, `meetings/${ban.meetingId}/bannedUsers/${ban.uid}`)).catch(() => {})
+      );
+    }
+    await Promise.all(ops);
+  };
+
+  const addGlobalMeetingBan = async ({
+    uid,
+    userName,
+    reason,
+  }: {
+    uid: string;
+    userName: string;
+    reason: string;
+  }) => {
+    const cleanUid = uid.trim();
+    if (!cleanUid) throw new Error('User UID is required');
+    const now = Date.now();
+    const matchedUser = userMap.get(cleanUid);
+    await set(ref(db, `meetingBans/${cleanUid}`), {
+      uid: cleanUid,
+      userName: userName.trim() || matchedUser?.name || cleanUid,
+      scope: 'global',
+      reason: reason.trim() || 'Banned from Live & Meetings by Admin',
+      bannedBy: 'Admin',
+      bannedAt: now,
+      createdAt: now,
+    });
+  };
+
+  const saveCommunity = async (input: SaveCommunityInput): Promise<string> => {
+    const now = Date.now();
+    const id =
+      input.id?.trim() ||
+      push(ref(db, 'communities')).key ||
+      `comm_${now.toString(36)}`;
+    const matchedOwner = input.ownerUid.trim() ? userMap.get(input.ownerUid.trim()) : undefined;
+    const payload = {
+      id,
+      name: input.name.trim(),
+      description: input.description.trim(),
+      category: input.category.trim() || 'General',
+      ownerUid: input.ownerUid.trim(),
+      ownerName: input.ownerName.trim() || matchedOwner?.name || 'HoneyBee Host',
+      avatarUrl: input.avatarUrl.trim(),
+      memberCount: Math.max(0, Math.round(Number(input.memberCount) || 0)),
+      broadcastOnly: Boolean(input.broadcastOnly),
+      isActive: Boolean(input.isActive),
+      updatedAt: now,
+    };
+    const existing = communities.find((c) => c.id === id);
+    const targetPath = existing?.rawPath || `communities/${id}`;
+    await update(ref(db, targetPath), {
+      ...payload,
+      createdAt: existing?.createdAt ?? now,
+    });
+    return id;
+  };
+
+  const deleteCommunity = async (community: CommunityItem) => {
+    await remove(ref(db, community.rawPath));
+  };
+
+  const deleteCommunityPost = async (post: CommunityPostItem) => {
+    await remove(ref(db, post.rawPath));
+  };
+
+  const sendInAppBroadcast = async (input: SendInAppBroadcastInput): Promise<string> => {
+    const now = Date.now();
+    const broadcastId = push(ref(db, 'inAppBroadcasts')).key || `bc_${now}`;
+    const cleanTitle = input.title.trim();
+    const cleanMessage = input.message.trim();
+    const cleanMediaUrl = (input.mediaUrl || '').trim();
+    const cleanMediaTitle = (input.mediaTitle || '').trim();
+    const cleanMeetingId = (input.meetingId || '').trim();
+    const cleanCommunityId = input.targetScope === 'community' ? (input.communityId || '').trim() : '';
+    const cleanCommunityName =
+      input.targetScope === 'community'
+        ? (input.communityName || communities.find((c) => c.id === cleanCommunityId)?.name || cleanCommunityId)
+        : 'All App Users';
+
+    const payload = {
+      id: broadcastId,
+      title: cleanTitle,
+      message: cleanMessage,
+      type: input.type,
+      targetScope: input.targetScope,
+      communityId: cleanCommunityId,
+      communityName: cleanCommunityName,
+      mediaUrl: cleanMediaUrl,
+      mediaTitle: cleanMediaTitle,
+      meetingId: cleanMeetingId,
+      sentPush: input.sentPush,
+      showPopup: true,
+      popupActive: true,
+      createdBy: 'Admin',
+      createdAt: now,
+      timestamp: now,
+    };
+
+    const updates: Record<string, unknown> = {
+      [`inAppBroadcasts/${broadcastId}`]: payload,
+      [`broadcastAlerts/${broadcastId}`]: payload,
+      'appConfig/latestBroadcast': payload,
+    };
+
+    if (input.targetScope === 'community' && cleanCommunityId) {
+      updates[`communityPosts/${cleanCommunityId}/${broadcastId}`] = {
+        id: broadcastId,
+        communityId: cleanCommunityId,
+        authorUid: 'admin',
+        authorName: 'HoneyBee Admin',
+        type: input.type,
+        title: cleanTitle,
+        text: `${cleanTitle}: ${cleanMessage}`,
+        message: cleanMessage,
+        mediaUrl: cleanMediaUrl,
+        mediaTitle: cleanMediaTitle,
+        meetingId: cleanMeetingId,
+        isBroadcast: true,
+        createdAt: now,
+        timestamp: now,
+      };
+    }
+
+    await update(ref(db), updates);
+    return broadcastId;
+  };
+
+  const deleteInAppBroadcast = async (alert: InAppBroadcastAlert) => {
+    const ops: Promise<void>[] = [remove(ref(db, alert.rawPath))];
+    if (alert.rawPath.startsWith('inAppBroadcasts/')) {
+      ops.push(remove(ref(db, `broadcastAlerts/${alert.id}`)).catch(() => {}));
+    } else if (alert.rawPath.startsWith('broadcastAlerts/')) {
+      ops.push(remove(ref(db, `inAppBroadcasts/${alert.id}`)).catch(() => {}));
+    }
+    await Promise.all(ops);
   };
 
   const saveAppConfig = async (config: CoreAppConfigInput) => {
@@ -863,6 +1276,11 @@ export function FirebaseDataProvider({
     const cleanGender = persona.gender.trim() || 'Female';
 
     const isFreeAI = Boolean(persona.isFreeAI);
+    const sortOrder = Math.max(
+      1,
+      Math.round(Number(persona.sortOrder ?? aiPersonas.length + 1) || 1)
+    );
+    const showInLiveTab = persona.showInLiveTab !== false;
 
     // Dual-sync: write to /aiPersonas/{botId} (preserving gallery) AND mirror public fields to /users/{botId}
     const updates: Record<string, unknown> = {
@@ -873,15 +1291,21 @@ export function FirebaseDataProvider({
       [`aiPersonas/${botId}/gender`]: cleanGender,
       [`aiPersonas/${botId}/bio`]: cleanBio,
       [`aiPersonas/${botId}/personaPrompt`]: cleanPrompt,
+      [`aiPersonas/${botId}/systemPrompt`]: cleanPrompt,
       [`aiPersonas/${botId}/tags`]: cleanTags,
       [`aiPersonas/${botId}/voiceName`]: persona.voiceName,
       [`aiPersonas/${botId}/photoUrl`]: cleanPhoto,
       [`aiPersonas/${botId}/photoURL`]: cleanPhoto,
+      [`aiPersonas/${botId}/avatar`]: cleanPhoto,
       [`aiPersonas/${botId}/isOnline`]: Boolean(persona.isOnline),
       [`aiPersonas/${botId}/isActive`]: Boolean(persona.isActive),
+      [`aiPersonas/${botId}/enabled`]: Boolean(persona.isActive),
       [`aiPersonas/${botId}/isFreeAI`]: isFreeAI,
       [`aiPersonas/${botId}/freeChat`]: isFreeAI,
       [`aiPersonas/${botId}/chatCoinCost`]: isFreeAI ? 0 : null,
+      [`aiPersonas/${botId}/sortOrder`]: sortOrder,
+      [`aiPersonas/${botId}/order`]: sortOrder,
+      [`aiPersonas/${botId}/showInLiveTab`]: showInLiveTab,
       [`aiPersonas/${botId}/updatedAt`]: now,
 
       // Mirror public profile fields to /users/{botId} so it appears in Swipe Deck, Grid, Chats & Voice Calling
@@ -902,11 +1326,31 @@ export function FirebaseDataProvider({
       [`users/${botId}/isFreeAI`]: isFreeAI,
       [`users/${botId}/freeChat`]: isFreeAI,
       [`users/${botId}/chatCoinCost`]: isFreeAI ? 0 : null,
+      [`users/${botId}/sortOrder`]: sortOrder,
+      [`users/${botId}/showInLiveTab`]: showInLiveTab,
       [`users/${botId}/isVerifiedHost`]: false,
       [`users/${botId}/updatedAt`]: now,
     };
 
     await update(ref(db), updates);
+  };
+
+  const reorderAiPersonas = async (orderedBotIds: string[]) => {
+    const now = Date.now();
+    const updates: Record<string, unknown> = {};
+    orderedBotIds.forEach((botId, idx) => {
+      const cleanId = botId.trim();
+      if (!cleanId) return;
+      const orderNum = idx + 1;
+      updates[`aiPersonas/${cleanId}/sortOrder`] = orderNum;
+      updates[`aiPersonas/${cleanId}/order`] = orderNum;
+      updates[`aiPersonas/${cleanId}/updatedAt`] = now;
+      updates[`users/${cleanId}/sortOrder`] = orderNum;
+      updates[`users/${cleanId}/updatedAt`] = now;
+    });
+    if (Object.keys(updates).length > 0) {
+      await update(ref(db), updates);
+    }
   };
 
   const toggleAiPersonaFreeMode = async (botId: string, isFreeAI: boolean) => {
@@ -981,32 +1425,80 @@ export function FirebaseDataProvider({
     await remove(ref(db, `appConfig/categories/${id}`));
   };
 
-  const saveMonetization = async (config: MonetizationConfig) => {
+  const saveMonetization = async (
+    config: Partial<MonetizationConfig> &
+      Pick<
+        MonetizationConfig,
+        | 'coinsPerInr'
+        | 'perMessageCoinCharge'
+        | 'humanHostReplyCoins'
+        | 'aiAvatarReplyCoins'
+        | 'followRewardCoins'
+        | 'agencyWhatsappNumber'
+        | 'agencyWhatsappTemplate'
+        | 'voiceCallCoinsPerMin'
+        | 'videoCallCoinsPerMin'
+        | 'hostPayoutPercent'
+        | 'aiAvatarHostSharePercent'
+        | 'directHostReferralBonusInr'
+        | 'referralLevelPercents'
+        | 'minWithdrawalInr'
+        | 'chatRetentionLimit'
+      >
+  ) => {
     const now = Date.now();
     const cleanAgencyPhone = (config.agencyWhatsappNumber || '').replace(/[^\d+]/g, '').trim();
     const cleanTemplate = (config.agencyWhatsappTemplate || '').trim();
-    await update(ref(db, 'appConfig/monetization'), {
+    const merged: MonetizationConfig = {
+      ...appConfig.monetization,
       ...config,
       agencyWhatsappNumber: cleanAgencyPhone,
       agencyWhatsappTemplate: cleanTemplate,
+      hostFundedAttendanceOnly: true,
+    };
+
+    await update(ref(db, 'appConfig/monetization'), {
+      ...merged,
+      activity_rewards_enabled: Boolean(merged.activityRewardsEnabled),
       updatedAt: now,
     });
     await update(ref(db, 'appConfig'), {
-      voiceCallCoinsPerMin: config.voiceCallCoinsPerMin,
-      videoCallCoinsPerMin: config.videoCallCoinsPerMin,
-      perMessageCoinCharge: config.perMessageCoinCharge,
-      humanHostReplyCoins: config.humanHostReplyCoins,
-      aiAvatarReplyCoins: config.aiAvatarReplyCoins,
-      followRewardCoins: config.followRewardCoins,
+      voiceCallCoinsPerMin: merged.voiceCallCoinsPerMin,
+      videoCallCoinsPerMin: merged.videoCallCoinsPerMin,
+      perMessageCoinCharge: merged.perMessageCoinCharge,
+      humanHostReplyCoins: merged.humanHostReplyCoins,
+      aiAvatarReplyCoins: merged.aiAvatarReplyCoins,
+      followRewardCoins: merged.followRewardCoins,
+      minWithdrawalCoins: merged.minWithdrawalCoins,
+      minWithdrawalInr: merged.minWithdrawalInr,
+      inrPer1000Coins: merged.inrPer1000Coins,
+      attendanceRewardCoinsPerMin: merged.attendanceRewardCoinsPerMin,
+      activity_rewards_enabled: Boolean(merged.activityRewardsEnabled),
+      paidLiveChatCoins: merged.paidLiveChatCoins,
+      paidVoiceMicQuestionCoins: merged.paidVoiceMicQuestionCoins,
+      hostFundedAttendanceOnly: true,
       agencyWhatsapp: cleanAgencyPhone,
       agencyWhatsappNumber: cleanAgencyPhone,
       agencyWhatsappTemplate: cleanTemplate,
+      coinEconomy: {
+        attendanceRewardCoinsPerMin: merged.attendanceRewardCoinsPerMin,
+        activity_rewards_enabled: Boolean(merged.activityRewardsEnabled),
+        minWithdrawalCoins: merged.minWithdrawalCoins,
+        minWithdrawalInr: merged.minWithdrawalInr,
+        inrPer1000Coins: merged.inrPer1000Coins,
+        paidLiveChatCoins: merged.paidLiveChatCoins,
+        paidVoiceMicQuestionCoins: merged.paidVoiceMicQuestionCoins,
+        directHostReferralBonusInr: merged.directHostReferralBonusInr,
+        referralLevelPercents: merged.referralLevelPercents,
+        hostFundedAttendanceOnly: true,
+        updatedAt: now,
+      },
       economyRates: {
-        perMessageCoinCharge: config.perMessageCoinCharge,
-        userChatDeductionRate: config.perMessageCoinCharge,
-        humanHostReplyCoins: config.humanHostReplyCoins,
-        aiAvatarReplyCoins: config.aiAvatarReplyCoins,
-        followRewardCoins: config.followRewardCoins,
+        perMessageCoinCharge: merged.perMessageCoinCharge,
+        userChatDeductionRate: merged.perMessageCoinCharge,
+        humanHostReplyCoins: merged.humanHostReplyCoins,
+        aiAvatarReplyCoins: merged.aiAvatarReplyCoins,
+        followRewardCoins: merged.followRewardCoins,
         updatedAt: now,
       },
       agency: {
@@ -1016,6 +1508,13 @@ export function FirebaseDataProvider({
         agencyWhatsappTemplate: cleanTemplate,
         updatedAt: now,
       },
+    });
+  };
+
+  const saveCoinEconomySettings = async (config: MonetizationConfig) => {
+    await saveMonetization({
+      ...config,
+      hostFundedAttendanceOnly: true,
     });
   };
 
@@ -1126,6 +1625,7 @@ export function FirebaseDataProvider({
       emoji: gift.emoji.trim() || '🎁',
       imageUrl: gift.imageUrl.trim(),
       coinPrice: Math.max(1, Math.round(Number(gift.coinPrice) || 1)),
+      hostSharePercent: Math.min(100, Math.max(0, Number(gift.hostSharePercent ?? 50) || 0)),
       isActive: Boolean(gift.isActive),
       updatedAt: Date.now(),
     });
@@ -1424,14 +1924,16 @@ export function FirebaseDataProvider({
     const now = Date.now();
     const cleanRef = payoutRef.trim() || `UTR_${now}`;
     const host = userMap.get(w.uid);
+    const targetPath = w.rawPath || `hostWithdrawals/${w.id}`;
 
     const updates: Record<string, unknown> = {
-      [`hostWithdrawals/${w.id}/status`]: 'paid',
-      [`hostWithdrawals/${w.id}/payoutRef`]: cleanRef,
-      [`hostWithdrawals/${w.id}/adminNote`]: cleanRef,
-      [`hostWithdrawals/${w.id}/paidAt`]: now,
-      [`hostWithdrawals/${w.id}/updatedAt`]: now,
-      [`hostWithdrawals/${w.id}/balanceDeducted`]: true,
+      [`${targetPath}/status`]: 'paid',
+      [`${targetPath}/payoutRef`]: cleanRef,
+      [`${targetPath}/utr`]: cleanRef,
+      [`${targetPath}/adminNote`]: cleanRef,
+      [`${targetPath}/paidAt`]: now,
+      [`${targetPath}/updatedAt`]: now,
+      [`${targetPath}/balanceDeducted`]: true,
     };
 
     // Deduct balance only if not already pre-deducted
@@ -1445,6 +1947,11 @@ export function FirebaseDataProvider({
         );
       }
       if (w.coinsDeducted > 0) {
+        const nextCoins = Math.max(0, (host.coins || 0) - w.coinsDeducted);
+        updates[`users/${host.uid}/${host.coinKey}`] = nextCoins;
+        if (host.coinKey !== 'coins') {
+          updates[`users/${host.uid}/coins`] = nextCoins;
+        }
         updates[`users/${host.uid}/hostEarnedCoins`] = Math.max(
           0,
           (host.hostEarnedCoins || 0) - w.coinsDeducted
@@ -1461,7 +1968,7 @@ export function FirebaseDataProvider({
         amount: w.coinsDeducted > 0 ? w.coinsDeducted : w.amountInr,
         amountInr: w.amountInr,
         type: 'withdrawal',
-        reason: `Host Payout Paid (₹${w.amountInr}) · Ref: ${cleanRef}`,
+        reason: `Withdrawal Paid (₹${w.amountInr}) · Ref: ${cleanRef}`,
         timestamp: now,
         createdAt: now,
       };
@@ -1473,24 +1980,55 @@ export function FirebaseDataProvider({
   const rejectWithdrawal = async (w: HostWithdrawal, rejectionReason: string) => {
     const now = Date.now();
     const cleanReason = rejectionReason.trim() || 'Rejected by admin';
-    const host = userMap.get(w.uid);
+    const user = userMap.get(w.uid);
+    const targetPath = w.rawPath || `hostWithdrawals/${w.id}`;
 
     const updates: Record<string, unknown> = {
-      [`hostWithdrawals/${w.id}/status`]: 'rejected',
-      [`hostWithdrawals/${w.id}/rejectionReason`]: cleanReason,
-      [`hostWithdrawals/${w.id}/adminNote`]: cleanReason,
-      [`hostWithdrawals/${w.id}/updatedAt`]: now,
+      [`${targetPath}/status`]: 'rejected',
+      [`${targetPath}/rejectionReason`]: cleanReason,
+      [`${targetPath}/adminNote`]: cleanReason,
+      [`${targetPath}/rejectedAt`]: now,
+      [`${targetPath}/updatedAt`]: now,
     };
 
-    // Restore balance if it was pre-deducted on request and not yet restored
-    if (host && w.balanceDeducted && !w.balanceRestored) {
-      updates[`users/${host.uid}/hostWalletInr`] = (host.hostWalletInr || 0) + w.amountInr;
-      if (w.coinsDeducted > 0) {
-        updates[`users/${host.uid}/hostEarnedCoins`] =
-          (host.hostEarnedCoins || 0) + w.coinsDeducted;
+    // Atomic coin + INR wallet refund if not already restored
+    if (user && !w.balanceRestored) {
+      const shouldRefundCoins = w.coinsDeducted > 0 && (w.balanceDeducted || w.source !== 'hostWithdrawals' || user.coins >= 0);
+      if (w.coinsDeducted > 0 && (w.balanceDeducted || Boolean(w.raw.coinsPreDeducted ?? true))) {
+        const nextCoins = Math.round((user.coins || 0) + w.coinsDeducted);
+        updates[`users/${user.uid}/${user.coinKey}`] = nextCoins;
+        if (user.coinKey !== 'coins') {
+          updates[`users/${user.uid}/coins`] = nextCoins;
+        }
+        if (w.source === 'hostWithdrawals') {
+          updates[`users/${user.uid}/hostEarnedCoins`] =
+            (user.hostEarnedCoins || 0) + w.coinsDeducted;
+        }
       }
-      updates[`users/${host.uid}/updatedAt`] = now;
-      updates[`hostWithdrawals/${w.id}/balanceRestored`] = true;
+      if (w.balanceDeducted && w.amountInr > 0 && user.isHost) {
+        updates[`users/${user.uid}/hostWalletInr`] = (user.hostWalletInr || 0) + w.amountInr;
+      }
+      updates[`users/${user.uid}/updatedAt`] = now;
+      updates[`${targetPath}/balanceRestored`] = true;
+      updates[`${targetPath}/coinsRefunded`] = Boolean(shouldRefundCoins);
+
+      if (w.coinsDeducted > 0) {
+        const txKey = push(ref(db, 'transactions')).key;
+        if (txKey) {
+          updates[`transactions/${txKey}`] = {
+            uid: w.uid,
+            userId: w.uid,
+            amount: w.coinsDeducted,
+            amountInr: w.amountInr,
+            type: 'withdrawal_refund',
+            reason: `Withdrawal Rejected & Refunded (+${w.coinsDeducted} Coins): ${cleanReason}`,
+            balanceBefore: user.coins,
+            balanceAfter: Math.round((user.coins || 0) + w.coinsDeducted),
+            timestamp: now,
+            createdAt: now,
+          };
+        }
+      }
     }
 
     await update(ref(db), updates);
@@ -1591,20 +2129,40 @@ export function FirebaseDataProvider({
     violations,
     rechargeRequests,
     hostDutyLogs,
+    liveStreams,
+    liveMeetings,
+    meetingBans,
+    meetingAttendance,
+    communities,
+    communityPosts,
+    inAppBroadcasts,
+    meetingAuditRows,
     updateUserProfile,
     adjustUserCoins,
     setUserBanState,
+    setUserMuteState,
     deleteUser,
+    restoreDeletedUser,
     deleteMessage,
     deleteChatThread,
     deleteLike,
     forceEndCall,
+    forceEndLiveStream,
+    forceEndLiveMeeting,
+    unbanFromMeetingOrGlobal,
+    addGlobalMeetingBan,
+    saveCommunity,
+    deleteCommunity,
+    deleteCommunityPost,
+    sendInAppBroadcast,
+    deleteInAppBroadcast,
     saveAppConfig,
     saveGroqApiKey,
     saveAiBotConfig,
     saveReceptionistConfig,
     saveAnshikaConfig,
     saveAiPersona,
+    reorderAiPersonas,
     toggleAiPersonaFreeMode,
     deleteAiPersona,
     saveAppTheme,
@@ -1613,6 +2171,7 @@ export function FirebaseDataProvider({
     saveCategory,
     deleteCategory,
     saveMonetization,
+    saveCoinEconomySettings,
     seedDefaultCoinPacks,
     saveCoinPack,
     deleteCoinPack,

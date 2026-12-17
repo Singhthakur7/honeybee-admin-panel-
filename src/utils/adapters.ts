@@ -7,9 +7,12 @@ import type {
   AppCategory,
   AppConfig,
   AppThemeConfig,
+  BroadcastMediaType,
   CallSource,
   ChatGift,
   CoinPack,
+  CommunityItem,
+  CommunityPostItem,
   HostApplication,
   HostDutyLogEntry,
   HostDutyRulesConfig,
@@ -19,8 +22,14 @@ import type {
   HostSettingsConfig,
   HostUpgradeTier,
   HostWithdrawal,
+  InAppBroadcastAlert,
   LedgerTxType,
+  LiveMeetingItem,
+  LiveStreamItem,
   MediaItem,
+  MeetingAttendanceRecord,
+  MeetingAuditRow,
+  MeetingBanRecord,
   MonetizationConfig,
   NormalizedCall,
   NormalizedChatThread,
@@ -193,7 +202,25 @@ export function normalizeUser(uid: string, rawInput: unknown): NormalizedUser {
       false
   );
 
-  const isBanned = Boolean(raw.isBanned ?? raw.banned ?? raw.isBlocked ?? false);
+  const rawAccountStatus = readString(raw, ['accountStatus', 'status', 'moderationStatus']).toLowerCase();
+  const isDeleted = Boolean(raw.isDeleted ?? raw.deleted ?? rawAccountStatus === 'deleted');
+  const isBanned = Boolean(
+    raw.isBanned ??
+      raw.banned ??
+      raw.isBlocked ??
+      (rawAccountStatus === 'banned' || rawAccountStatus === 'blocked')
+  );
+  const isMuted = Boolean(raw.isMuted ?? raw.muted ?? rawAccountStatus === 'muted');
+  const accountStatus: NormalizedUser['accountStatus'] = isDeleted
+    ? 'deleted'
+    : isBanned
+      ? 'banned'
+      : isMuted
+        ? 'muted'
+        : raw.isActive === false || rawAccountStatus === 'inactive' || rawAccountStatus === 'suspended'
+          ? 'inactive'
+          : 'active';
+
   const isVerified = Boolean(raw.isVerified ?? raw.verified ?? false);
   const emailVerified = Boolean(raw.emailVerified ?? raw.isEmailVerified ?? isVerified ?? false);
   const isAiBot = Boolean(
@@ -308,6 +335,10 @@ export function normalizeUser(uid: string, rawInput: unknown): NormalizedUser {
     isOnline,
     isBanned,
     banReason: readString(raw, ['banReason', 'blockReason']),
+    isMuted,
+    muteReason: readString(raw, ['muteReason']),
+    isDeleted,
+    accountStatus,
     isVerified,
     isAiBot,
     isFreeAI,
@@ -1017,7 +1048,14 @@ export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
   aiAvatarHostSharePercent: 50,
   directHostReferralBonusInr: 100,
   referralLevelPercents: [20, 10, 5, 3, 2, 1, 0.5],
-  minWithdrawalInr: 500,
+  minWithdrawalInr: 200,
+  minWithdrawalCoins: 6000,
+  inrPer1000Coins: 36,
+  attendanceRewardCoinsPerMin: 1,
+  activityRewardsEnabled: false,
+  paidLiveChatCoins: 5,
+  paidVoiceMicQuestionCoins: 10,
+  hostFundedAttendanceOnly: true,
   chatRetentionLimit: 10,
 };
 
@@ -1049,12 +1087,12 @@ export const DEFAULT_STARTER_COIN_PACKS: CoinPack[] = [
 ];
 
 export const DEFAULT_STARTER_GIFTS: ChatGift[] = [
-  { id: 'rose', name: 'Rose', emoji: '🌹', imageUrl: '', coinPrice: 10, isActive: true },
-  { id: 'heart', name: 'Heart', emoji: '❤️', imageUrl: '', coinPrice: 25, isActive: true },
-  { id: 'coffee', name: 'Coffee', emoji: '☕', imageUrl: '', coinPrice: 50, isActive: true },
-  { id: 'teddy', name: 'Teddy', emoji: '🧸', imageUrl: '', coinPrice: 100, isActive: true },
-  { id: 'ring', name: 'Ring', emoji: '💍', imageUrl: '', coinPrice: 250, isActive: true },
-  { id: 'crown', name: 'Crown', emoji: '👑', imageUrl: '', coinPrice: 500, isActive: true },
+  { id: 'rose', name: 'Rose', emoji: '🌹', imageUrl: '', coinPrice: 10, hostSharePercent: 50, isActive: true },
+  { id: 'heart', name: 'Heart', emoji: '❤️', imageUrl: '', coinPrice: 25, hostSharePercent: 50, isActive: true },
+  { id: 'coffee', name: 'Coffee', emoji: '☕', imageUrl: '', coinPrice: 50, hostSharePercent: 50, isActive: true },
+  { id: 'teddy', name: 'Teddy', emoji: '🧸', imageUrl: '', coinPrice: 100, hostSharePercent: 50, isActive: true },
+  { id: 'ring', name: 'Ring', emoji: '💍', imageUrl: '', coinPrice: 250, hostSharePercent: 50, isActive: true },
+  { id: 'crown', name: 'Crown', emoji: '👑', imageUrl: '', coinPrice: 500, hostSharePercent: 50, isActive: true },
 ];
 
 export const DEFAULT_HOST_UPGRADE_TIERS: HostUpgradeTier[] = [
@@ -1228,6 +1266,7 @@ function normalizeCategoriesNode(rawNode: unknown): AppCategory[] {
 function normalizeMonetizationNode(rawNode: unknown, rootRaw: Record<string, unknown>): MonetizationConfig {
   const raw = isRecord(rawNode) ? rawNode : {};
   const economyRaw = isRecord(rootRaw.economyRates) ? rootRaw.economyRates : {};
+  const coinEconomyRaw = isRecord(rootRaw.coinEconomy) ? rootRaw.coinEconomy : {};
   const agencyRaw = isRecord(rootRaw.agency) ? rootRaw.agency : {};
   let levels = DEFAULT_MONETIZATION_CONFIG.referralLevelPercents;
   if (Array.isArray(raw.referralLevelPercents)) {
@@ -1280,6 +1319,52 @@ function normalizeMonetizationNode(rawNode: unknown, rootRaw: Record<string, unk
     readString(rootRaw, ['agencyWhatsappTemplate']) ||
     DEFAULT_MONETIZATION_CONFIG.agencyWhatsappTemplate;
 
+  const minWithdrawalCoins =
+    readNumber(coinEconomyRaw, ['minWithdrawalCoins', 'min_withdrawal_coins']) ??
+    readNumber(raw, ['minWithdrawalCoins', 'min_withdrawal_coins']) ??
+    readNumber(rootRaw, ['minWithdrawalCoins', 'min_withdrawal_coins']) ??
+    DEFAULT_MONETIZATION_CONFIG.minWithdrawalCoins;
+
+  const minWithdrawalInr =
+    readNumber(coinEconomyRaw, ['minWithdrawalInr', 'min_withdrawal_inr']) ??
+    readNumber(raw, ['minWithdrawalInr', 'min_withdrawal_inr']) ??
+    readNumber(rootRaw, ['minWithdrawalInr', 'min_withdrawal_inr']) ??
+    DEFAULT_MONETIZATION_CONFIG.minWithdrawalInr;
+
+  const inrPer1000Coins =
+    readNumber(coinEconomyRaw, ['inrPer1000Coins', 'inr_per_1000_coins']) ??
+    readNumber(raw, ['inrPer1000Coins', 'inr_per_1000_coins']) ??
+    readNumber(rootRaw, ['inrPer1000Coins', 'inr_per_1000_coins']) ??
+    DEFAULT_MONETIZATION_CONFIG.inrPer1000Coins;
+
+  const attendanceRewardCoinsPerMin =
+    readNumber(coinEconomyRaw, ['attendanceRewardCoinsPerMin', 'attendance_reward_coins_per_min']) ??
+    readNumber(raw, ['attendanceRewardCoinsPerMin', 'attendance_reward_coins_per_min']) ??
+    readNumber(rootRaw, ['attendanceRewardCoinsPerMin']) ??
+    DEFAULT_MONETIZATION_CONFIG.attendanceRewardCoinsPerMin;
+
+  const activityRewardsEnabled = Boolean(
+    coinEconomyRaw.activity_rewards_enabled ??
+      coinEconomyRaw.activityRewardsEnabled ??
+      raw.activity_rewards_enabled ??
+      raw.activityRewardsEnabled ??
+      rootRaw.activity_rewards_enabled ??
+      rootRaw.activityRewardsEnabled ??
+      false
+  );
+
+  const paidLiveChatCoins =
+    readNumber(coinEconomyRaw, ['paidLiveChatCoins', 'paid_live_chat_coins']) ??
+    readNumber(raw, ['paidLiveChatCoins', 'paid_live_chat_coins']) ??
+    readNumber(rootRaw, ['paidLiveChatCoins']) ??
+    DEFAULT_MONETIZATION_CONFIG.paidLiveChatCoins;
+
+  const paidVoiceMicQuestionCoins =
+    readNumber(coinEconomyRaw, ['paidVoiceMicQuestionCoins', 'paid_voice_mic_question_coins']) ??
+    readNumber(raw, ['paidVoiceMicQuestionCoins', 'paid_voice_mic_question_coins']) ??
+    readNumber(rootRaw, ['paidVoiceMicQuestionCoins']) ??
+    DEFAULT_MONETIZATION_CONFIG.paidVoiceMicQuestionCoins;
+
   return {
     coinsPerInr: readNumber(raw, ['coinsPerInr']) ?? DEFAULT_MONETIZATION_CONFIG.coinsPerInr,
     perMessageCoinCharge,
@@ -1305,8 +1390,14 @@ function normalizeMonetizationNode(rawNode: unknown, rootRaw: Record<string, unk
       readNumber(raw, ['directHostReferralBonusInr']) ??
       DEFAULT_MONETIZATION_CONFIG.directHostReferralBonusInr,
     referralLevelPercents: levels,
-    minWithdrawalInr:
-      readNumber(raw, ['minWithdrawalInr']) ?? DEFAULT_MONETIZATION_CONFIG.minWithdrawalInr,
+    minWithdrawalInr,
+    minWithdrawalCoins,
+    inrPer1000Coins,
+    attendanceRewardCoinsPerMin,
+    activityRewardsEnabled,
+    paidLiveChatCoins,
+    paidVoiceMicQuestionCoins,
+    hostFundedAttendanceOnly: true,
     chatRetentionLimit:
       readNumber(raw, ['chatRetentionLimit']) ?? DEFAULT_MONETIZATION_CONFIG.chatRetentionLimit,
   };
@@ -1354,6 +1445,10 @@ function normalizeGiftsNode(rawNode: unknown): ChatGift[] {
       emoji: readString(item, ['emoji'], '🎁'),
       imageUrl: isSafeHttpUrl(rawImg) ? rawImg : '',
       coinPrice: readNumber(item, ['coinPrice', 'coins', 'price']) ?? 10,
+      hostSharePercent: Math.min(
+        100,
+        Math.max(0, readNumber(item, ['hostSharePercent', 'hostShare', 'sharePercent']) ?? 50)
+      ),
       isActive: item.isActive !== false && item.active !== false,
     });
   });
@@ -1585,13 +1680,18 @@ export function normalizeAiPersonas(rawAiPersonas: unknown, rawUsers: unknown): 
       isOnline: merged.isOnline !== false,
       isActive: merged.isActive !== false && merged.enabled !== false,
       isFreeAI,
+      sortOrder: readNumber(merged, ['sortOrder', 'order', 'displayOrder', 'priority']) ?? 999,
+      showInLiveTab: merged.showInLiveTab !== false && merged.liveTabVisible !== false,
       gallery: galleries[botId] ?? [],
       createdAt: parseTimestamp(merged.createdAt) ?? parseTimestamp(merged.updatedAt),
       raw: merged,
     });
   }
 
-  return list.sort((a, b) => a.name.localeCompare(b.name));
+  return list.sort((a, b) => {
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return a.name.localeCompare(b.name);
+  });
 }
 
 export function normalizeRechargeRequests(rawNode: unknown): RechargeRequest[] {
@@ -1744,7 +1844,10 @@ export function normalizeHostApplications(rawNode: unknown): HostApplication[] {
   return list.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
 }
 
-export function normalizeHostWithdrawals(rawNode: unknown): HostWithdrawal[] {
+export function normalizeHostWithdrawals(
+  rawNode: unknown,
+  rootPath: 'hostWithdrawals' | 'withdrawalRequests' | 'withdrawals' = 'hostWithdrawals'
+): HostWithdrawal[] {
   if (!isRecord(rawNode)) return [];
   const list: HostWithdrawal[] = [];
   for (const [id, val] of Object.entries(rawNode)) {
@@ -1753,7 +1856,7 @@ export function normalizeHostWithdrawals(rawNode: unknown): HostWithdrawal[] {
     const status: HostWithdrawal['status'] =
       rawStatus === 'paid' || rawStatus === 'approved' || rawStatus === 'completed'
         ? 'paid'
-        : rawStatus === 'rejected'
+        : rawStatus === 'rejected' || rawStatus === 'declined'
           ? 'rejected'
           : 'pending';
     const payoutRef = readString(val, ['payoutRef', 'utr', 'transactionRef', 'adminNote']);
@@ -1763,8 +1866,8 @@ export function normalizeHostWithdrawals(rawNode: unknown): HostWithdrawal[] {
       id,
       uid: readString(val, ['uid', 'userId', 'hostUid']),
       userName: readString(val, ['userName', 'hostName', 'name']),
-      amountInr: readNumber(val, ['amountInr', 'amount', 'inr']) ?? 0,
-      coinsDeducted: readNumber(val, ['coinsDeducted', 'coins']) ?? 0,
+      amountInr: readNumber(val, ['amountInr', 'payoutInr', 'amount', 'inr']) ?? 0,
+      coinsDeducted: readNumber(val, ['coinsDeducted', 'requestedCoins', 'coins']) ?? 0,
       upiId: readString(val, ['upiId', 'upi', 'vpa']),
       bankDetails: readString(val, ['bankDetails', 'bankAccount', 'accountDetails']),
       status,
@@ -1776,10 +1879,27 @@ export function normalizeHostWithdrawals(rawNode: unknown): HostWithdrawal[] {
       paidAt: parseTimestamp(val.paidAt),
       createdAt: parseTimestamp(val.createdAt) ?? parseTimestamp(val.timestamp),
       updatedAt: parseTimestamp(val.updatedAt),
+      rawPath: `${rootPath}/${id}`,
+      source: rootPath,
       raw: val,
     });
   }
   return list.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+}
+
+export function mergeAllWithdrawals(
+  sources: Array<{ rootPath: 'hostWithdrawals' | 'withdrawalRequests' | 'withdrawals'; data: unknown }>
+): HostWithdrawal[] {
+  const byKey = new Map<string, HostWithdrawal>();
+  for (const src of sources) {
+    const items = normalizeHostWithdrawals(src.data, src.rootPath);
+    for (const item of items) {
+      if (!byKey.has(item.id)) {
+        byKey.set(item.id, item);
+      }
+    }
+  }
+  return Array.from(byKey.values()).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
 }
 
 export function normalizeUserRatings(rawNode: unknown): Record<string, UserRatingReview[]> {
@@ -2209,3 +2329,791 @@ export function exportTransactionsCsv(
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
+
+function countParticipantsValue(val: unknown): number {
+  if (typeof val === 'number' && Number.isFinite(val)) return Math.max(0, Math.round(val));
+  if (Array.isArray(val)) return val.length;
+  if (isRecord(val)) {
+    return Object.values(val).filter((entry) => {
+      if (entry === false || entry === null) return false;
+      if (isRecord(entry) && (entry.isActive === false || entry.leftAt || entry.status === 'left')) {
+        return false;
+      }
+      return true;
+    }).length;
+  }
+  return 0;
+}
+
+function resolveLiveStatus(raw: Record<string, unknown>): 'live' | 'scheduled' | 'ended' {
+  if (raw.forceEndedByAdmin === true || raw.endedAt) return 'ended';
+  const rawStatus = readString(raw, ['status', 'state', 'streamStatus', 'meetingStatus']).toLowerCase();
+  if (
+    rawStatus === 'ended' ||
+    rawStatus === 'completed' ||
+    rawStatus === 'closed' ||
+    rawStatus === 'stopped' ||
+    rawStatus === 'cancelled'
+  ) {
+    return 'ended';
+  }
+  if (
+    rawStatus === 'scheduled' ||
+    rawStatus === 'upcoming' ||
+    rawStatus === 'pending' ||
+    rawStatus === 'waiting'
+  ) {
+    return 'scheduled';
+  }
+  if (raw.isLive === true || rawStatus === 'live' || rawStatus === 'active' || rawStatus === 'ongoing') {
+    return 'live';
+  }
+  const scheduledAt = parseTimestamp(raw.scheduledAt ?? raw.startTime ?? raw.goLiveAt);
+  if (scheduledAt && scheduledAt > Date.now() && raw.isLive !== true && raw.isActive !== true) {
+    return 'scheduled';
+  }
+  if (raw.isLive === false || raw.isActive === false) {
+    return 'ended';
+  }
+  return 'live';
+}
+
+export function normalizeLiveStreams(
+  sources: Array<{ rootPath: string; data: unknown }>
+): LiveStreamItem[] {
+  const byId = new Map<string, LiveStreamItem>();
+  for (const src of sources) {
+    if (!isRecord(src.data)) continue;
+    for (const [id, val] of Object.entries(src.data)) {
+      if (!isRecord(val) || byId.has(id)) continue;
+      const status = resolveLiveStatus(val);
+      const viewerCount =
+        readNumber(val, ['viewerCount', 'viewersCount', 'activeViewers', 'viewers']) ??
+        countParticipantsValue(val.viewersList ?? val.activeViewersList);
+      byId.set(id, {
+        id,
+        hostUid: readString(val, ['hostUid', 'hostId', 'uid', 'creatorUid', 'ownerUid']),
+        hostName: readString(val, ['hostName', 'creatorName', 'displayName', 'userName', 'name'], 'Host'),
+        title: readString(val, ['title', 'topic', 'streamTitle', 'name'], 'Live Broadcast'),
+        agenda: readString(val, ['agenda', 'description', 'topic', 'note']),
+        status,
+        scheduledAt: parseTimestamp(val.scheduledAt ?? val.goLiveAt ?? val.startTime),
+        startedAt: parseTimestamp(val.startedAt ?? val.liveStartedAt ?? val.createdAt),
+        endedAt: parseTimestamp(val.endedAt),
+        viewerCount: Math.max(0, Math.round(viewerCount)),
+        forceEndedByAdmin: Boolean(val.forceEndedByAdmin ?? false),
+        rawPath: `${src.rootPath}/${id}`,
+        raw: val,
+      });
+    }
+  }
+  const orderRank = { live: 0, scheduled: 1, ended: 2 };
+  return Array.from(byId.values()).sort((a, b) => {
+    if (orderRank[a.status] !== orderRank[b.status]) {
+      return orderRank[a.status] - orderRank[b.status];
+    }
+    const timeA = a.startedAt ?? a.scheduledAt ?? 0;
+    const timeB = b.startedAt ?? b.scheduledAt ?? 0;
+    return timeB - timeA;
+  });
+}
+
+export function normalizeLiveMeetings(
+  sources: Array<{ rootPath: string; data: unknown }>
+): LiveMeetingItem[] {
+  const byId = new Map<string, LiveMeetingItem>();
+  for (const src of sources) {
+    if (!isRecord(src.data)) continue;
+    for (const [id, val] of Object.entries(src.data)) {
+      if (!isRecord(val) || byId.has(id)) continue;
+      const status = resolveLiveStatus(val);
+      const waitingRoomEnabled = Boolean(
+        val.waitingRoomEnabled ?? val.waitingRoom ?? val.requireHostApproval ?? false
+      );
+      const waitingCount =
+        readNumber(val, ['waitingCount', 'waitingRoomCount', 'pendingCount']) ??
+        countParticipantsValue(val.waitingRoomUsers ?? val.waitingParticipants);
+      const activeParticipantCount =
+        readNumber(val, ['activeParticipantCount', 'participantCount', 'participantsCount', 'activeCount']) ??
+        countParticipantsValue(val.participants ?? val.activeParticipants);
+      const pdfUrl = readString(val, ['pdfUrl', 'presentationUrl', 'slidesUrl']);
+      const pdfTitle = readString(val, ['pdfTitle', 'pdfFileName', 'presentationTitle', 'documentName']);
+      const pdfPresentationActive = Boolean(
+        val.pdfPresentationActive ??
+          val.isPresentingPdf ??
+          val.presentationActive ??
+          (pdfUrl.length > 0 || pdfTitle.length > 0)
+      );
+      const bannedUids: string[] = [];
+      if (Array.isArray(val.bannedUids)) {
+        val.bannedUids.forEach((u) => {
+          if (typeof u === 'string' && u.trim()) bannedUids.push(u.trim());
+        });
+      } else if (isRecord(val.bannedUsers)) {
+        Object.entries(val.bannedUsers).forEach(([u, flag]) => {
+          if (flag !== false && flag !== null) bannedUids.push(u);
+        });
+      }
+
+      byId.set(id, {
+        id,
+        hostUid: readString(val, ['hostUid', 'hostId', 'uid', 'creatorUid', 'organizerUid']),
+        hostName: readString(val, ['hostName', 'organizerName', 'creatorName', 'displayName', 'userName'], 'Host'),
+        title: readString(val, ['title', 'topic', 'meetingTitle', 'name'], '2-Way Live Meeting'),
+        agenda: readString(val, ['agenda', 'description', 'topic', 'note']),
+        status,
+        waitingRoomEnabled,
+        waitingCount: Math.max(0, Math.round(waitingCount)),
+        activeParticipantCount: Math.max(0, Math.round(activeParticipantCount)),
+        pdfPresentationActive,
+        pdfTitle,
+        scheduledAt: parseTimestamp(val.scheduledAt ?? val.startTime ?? val.goLiveAt),
+        startedAt: parseTimestamp(val.startedAt ?? val.createdAt),
+        endedAt: parseTimestamp(val.endedAt),
+        forceEndedByAdmin: Boolean(val.forceEndedByAdmin ?? false),
+        bannedUids,
+        rawPath: `${src.rootPath}/${id}`,
+        raw: val,
+      });
+    }
+  }
+  const orderRank = { live: 0, scheduled: 1, ended: 2 };
+  return Array.from(byId.values()).sort((a, b) => {
+    if (orderRank[a.status] !== orderRank[b.status]) {
+      return orderRank[a.status] - orderRank[b.status];
+    }
+    const timeA = a.startedAt ?? a.scheduledAt ?? 0;
+    const timeB = b.startedAt ?? b.scheduledAt ?? 0;
+    return timeB - timeA;
+  });
+}
+
+export function normalizeMeetingBans(
+  sources: Array<{ rootPath: string; data: unknown }>,
+  meetings: LiveMeetingItem[]
+): MeetingBanRecord[] {
+  const results: MeetingBanRecord[] = [];
+  const seenKey = new Set<string>();
+
+  for (const src of sources) {
+    if (!isRecord(src.data)) continue;
+    for (const [key, val] of Object.entries(src.data)) {
+      if (val === false || val === null || val === undefined) continue;
+      if (isRecord(val)) {
+        const hasFlatFields =
+          'uid' in val ||
+          'userId' in val ||
+          'reason' in val ||
+          'bannedAt' in val ||
+          'scope' in val ||
+          'userName' in val;
+        if (hasFlatFields) {
+          const uid = readString(val, ['uid', 'userId', 'targetUid'], key);
+          const meetingId = readString(val, ['meetingId', 'roomId']);
+          const scope: 'global' | 'meeting' =
+            readString(val, ['scope']).toLowerCase() === 'meeting' || meetingId
+              ? 'meeting'
+              : 'global';
+          const dedupe = `${scope}:${meetingId}:${uid}`;
+          if (seenKey.has(dedupe)) continue;
+          seenKey.add(dedupe);
+          results.push({
+            id: key,
+            uid,
+            userName: readString(val, ['userName', 'name', 'displayName']),
+            scope,
+            meetingId,
+            meetingTitle: readString(val, ['meetingTitle', 'title'], meetingId || 'All Live & Meetings'),
+            reason: readString(val, ['reason', 'banReason'], 'Banned by moderator'),
+            bannedBy: readString(val, ['bannedBy', 'hostName', 'adminId'], 'Moderator'),
+            bannedAt: parseTimestamp(val.bannedAt ?? val.createdAt ?? val.timestamp),
+            rawPath: `${src.rootPath}/${key}`,
+            raw: val,
+          });
+        } else {
+          // Nested under meetingId -> uid -> banEntry
+          for (const [subUid, subVal] of Object.entries(val)) {
+            if (subVal === false || subVal === null) continue;
+            const rec = isRecord(subVal) ? subVal : { value: subVal };
+            const dedupe = `meeting:${key}:${subUid}`;
+            if (seenKey.has(dedupe)) continue;
+            seenKey.add(dedupe);
+            results.push({
+              id: `${key}__${subUid}`,
+              uid: readString(rec, ['uid', 'userId'], subUid),
+              userName: readString(rec, ['userName', 'name']),
+              scope: 'meeting',
+              meetingId: key,
+              meetingTitle: readString(rec, ['meetingTitle', 'title'], key),
+              reason: readString(rec, ['reason', 'banReason'], 'Removed from meeting'),
+              bannedBy: readString(rec, ['bannedBy', 'hostName'], 'Host'),
+              bannedAt: parseTimestamp(rec.bannedAt ?? rec.createdAt ?? rec.timestamp),
+              rawPath: `${src.rootPath}/${key}/${subUid}`,
+              raw: rec,
+            });
+          }
+        }
+      } else if (val === true || typeof val === 'number') {
+        const dedupe = `global::${key}`;
+        if (seenKey.has(dedupe)) continue;
+        seenKey.add(dedupe);
+        results.push({
+          id: key,
+          uid: key,
+          userName: '',
+          scope: 'global',
+          meetingId: '',
+          meetingTitle: 'All Live & Meetings (Global)',
+          reason: 'Global Live / Meeting Ban',
+          bannedBy: 'Admin',
+          bannedAt: typeof val === 'number' ? parseTimestamp(val) : null,
+          rawPath: `${src.rootPath}/${key}`,
+          raw: { banned: val },
+        });
+      }
+    }
+  }
+
+  // Also collect per-meeting nested bannedUsers maps
+  for (const m of meetings) {
+    const nested = isRecord(m.raw.bannedUsers) ? m.raw.bannedUsers : null;
+    if (!nested) continue;
+    for (const [uid, entry] of Object.entries(nested)) {
+      if (entry === false || entry === null) continue;
+      const dedupe = `meeting:${m.id}:${uid}`;
+      if (seenKey.has(dedupe)) continue;
+      seenKey.add(dedupe);
+      const rec = isRecord(entry) ? entry : {};
+      results.push({
+        id: `${m.id}__${uid}`,
+        uid,
+        userName: readString(rec, ['userName', 'name']),
+        scope: 'meeting',
+        meetingId: m.id,
+        meetingTitle: m.title,
+        reason: readString(rec, ['reason', 'banReason'], 'Removed from meeting'),
+        bannedBy: readString(rec, ['bannedBy'], m.hostName),
+        bannedAt: parseTimestamp(rec.bannedAt ?? rec.createdAt ?? rec.timestamp) ?? m.startedAt,
+        rawPath: `${m.rawPath}/bannedUsers/${uid}`,
+        raw: rec,
+      });
+    }
+  }
+
+  return results.sort((a, b) => (b.bannedAt ?? 0) - (a.bannedAt ?? 0));
+}
+
+export function normalizeMeetingAttendance(
+  sources: Array<{ rootPath: string; data: unknown }>,
+  meetings: LiveMeetingItem[]
+): MeetingAttendanceRecord[] {
+  const results: MeetingAttendanceRecord[] = [];
+  const seen = new Set<string>();
+
+  const pushEntry = (
+    meetingId: string,
+    meetingTitle: string,
+    hostName: string,
+    entryId: string,
+    rec: Record<string, unknown>,
+    rawPath: string
+  ) => {
+    const uid = readString(rec, ['uid', 'userId', 'participantUid', 'memberUid'], entryId);
+    const joinTime = parseTimestamp(rec.joinTime ?? rec.joinedAt ?? rec.startedAt ?? rec.timestamp);
+    const leaveTime = parseTimestamp(rec.leaveTime ?? rec.leftAt ?? rec.endedAt);
+    const explicitMins = readNumber(rec, [
+      'totalActiveMinutes',
+      'activeMinutes',
+      'durationMinutes',
+      'minutes',
+    ]);
+    const explicitSecs = readNumber(rec, ['activeSeconds', 'durationSeconds', 'totalSeconds']);
+    let totalActiveMinutes = 0;
+    if (explicitMins !== null) {
+      totalActiveMinutes = Math.max(0, Math.round(explicitMins * 10) / 10);
+    } else if (explicitSecs !== null) {
+      totalActiveMinutes = Math.max(0, Math.round((explicitSecs / 60) * 10) / 10);
+    } else if (joinTime && leaveTime && leaveTime >= joinTime) {
+      totalActiveMinutes = Math.max(0, Math.round(((leaveTime - joinTime) / 60000) * 10) / 10);
+    } else if (joinTime && !leaveTime) {
+      totalActiveMinutes = Math.max(0, Math.round(((Date.now() - joinTime) / 60000) * 10) / 10);
+    }
+    const coinsEarned =
+      readNumber(rec, ['coinsEarned', 'earnedCoins', 'rewardCoins', 'coins']) ?? 0;
+
+    const dedupeKey = `${meetingId}::${uid}::${joinTime ?? entryId}`;
+    if (seen.has(dedupeKey)) return;
+    seen.add(dedupeKey);
+
+    results.push({
+      id: `${meetingId}_${entryId}`,
+      meetingId,
+      meetingTitle: readString(rec, ['meetingTitle', 'title', 'topic'], meetingTitle || meetingId),
+      hostName: readString(rec, ['hostName'], hostName),
+      uid,
+      userName: readString(rec, ['userName', 'name', 'displayName', 'participantName']),
+      joinTime,
+      leaveTime,
+      totalActiveMinutes,
+      coinsEarned: Math.max(0, Math.round(coinsEarned)),
+      rawPath,
+      raw: rec,
+    });
+  };
+
+  for (const src of sources) {
+    if (!isRecord(src.data)) continue;
+    for (const [key, val] of Object.entries(src.data)) {
+      if (!isRecord(val)) continue;
+      const looksFlat =
+        'joinTime' in val ||
+        'joinedAt' in val ||
+        'totalActiveMinutes' in val ||
+        'activeMinutes' in val ||
+        'coinsEarned' in val ||
+        'uid' in val ||
+        'userId' in val;
+
+      if (looksFlat) {
+        const meetingId = readString(val, ['meetingId', 'roomId'], 'meeting');
+        pushEntry(meetingId, '', '', key, val, `${src.rootPath}/${key}`);
+      } else {
+        // Grouped by meetingId -> recordId -> entry
+        const matchedMeeting = meetings.find((m) => m.id === key);
+        for (const [subId, subVal] of Object.entries(val)) {
+          if (!isRecord(subVal)) continue;
+          pushEntry(
+            key,
+            matchedMeeting?.title || key,
+            matchedMeeting?.hostName || '',
+            subId,
+            subVal,
+            `${src.rootPath}/${key}/${subId}`
+          );
+        }
+      }
+    }
+  }
+
+  // Also extract nested attendance / participants from meetings nodes
+  for (const m of meetings) {
+    const container = isRecord(m.raw.attendance)
+      ? m.raw.attendance
+      : isRecord(m.raw.participants)
+        ? m.raw.participants
+        : null;
+    if (!container) continue;
+    const subKey = isRecord(m.raw.attendance) ? 'attendance' : 'participants';
+    for (const [uidOrKey, val] of Object.entries(container)) {
+      if (!isRecord(val)) continue;
+      pushEntry(
+        m.id,
+        m.title,
+        m.hostName,
+        uidOrKey,
+        val,
+        `${m.rawPath}/${subKey}/${uidOrKey}`
+      );
+    }
+  }
+
+  return results.sort((a, b) => (b.joinTime ?? 0) - (a.joinTime ?? 0));
+}
+
+export function exportMeetingAttendanceCsv(
+  records: MeetingAttendanceRecord[],
+  userMap: Map<string, NormalizedUser>
+): void {
+  const headers = [
+    'Meeting ID',
+    'Meeting Topic',
+    'Host',
+    'User UID',
+    'User Name',
+    'Join Time',
+    'Leave Time',
+    'Total Active Minutes',
+    'Coins Earned',
+  ];
+
+  const rows = records.map((rec) => {
+    const u = rec.uid ? userMap.get(rec.uid) : undefined;
+    const resolvedName = rec.userName || u?.name || rec.uid || 'Participant';
+    return [
+      rec.meetingId,
+      rec.meetingTitle,
+      rec.hostName || 'Host',
+      rec.uid,
+      resolvedName,
+      rec.joinTime ? new Date(rec.joinTime).toISOString() : '',
+      rec.leaveTime ? new Date(rec.leaveTime).toISOString() : 'Still Active',
+      rec.totalActiveMinutes,
+      rec.coinsEarned,
+    ]
+      .map(escapeCsvCell)
+      .join(',');
+  });
+
+  const csvContent = ['\uFEFF' + headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute(
+    'download',
+    `honeybee-meeting-attendance-${new Date().toISOString().slice(0, 10)}.csv`
+  );
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function normalizeBroadcastMediaType(raw: unknown): BroadcastMediaType {
+  const s = typeof raw === 'string' ? raw.toLowerCase().trim() : '';
+  if (s.includes('meeting') || s === 'live_meeting_alert') return 'live_meeting_alert';
+  if (s.includes('photo') || s.includes('image')) return 'photo';
+  if (s.includes('voice') || s.includes('audio')) return 'voice';
+  if (s.includes('pdf') || s.includes('doc')) return 'pdf';
+  return 'text';
+}
+
+export function normalizeCommunities(
+  sources: Array<{ rootPath: string; data: unknown }>
+): CommunityItem[] {
+  const byId = new Map<string, CommunityItem>();
+  for (const src of sources) {
+    if (!isRecord(src.data)) continue;
+    for (const [id, val] of Object.entries(src.data)) {
+      if (!isRecord(val) || byId.has(id)) continue;
+      const rawAvatar = readString(val, ['avatarUrl', 'photoUrl', 'imageUrl', 'iconUrl']);
+      const explicitMembers = readNumber(val, ['memberCount', 'membersCount', 'subscribersCount']);
+      const countedMembers = isRecord(val.members) ? Object.keys(val.members).length : 0;
+      byId.set(id, {
+        id,
+        name: readString(val, ['name', 'title'], `Community ${id.slice(0, 6)}`),
+        description: readString(val, ['description', 'bio', 'about', 'topic']),
+        category: readString(val, ['category', 'tag'], 'General'),
+        ownerUid: readString(val, ['ownerUid', 'hostUid', 'creatorUid', 'adminUid']),
+        ownerName: readString(val, ['ownerName', 'hostName', 'creatorName'], 'HoneyBee Host'),
+        avatarUrl: isSafeHttpUrl(rawAvatar) ? rawAvatar : '',
+        memberCount: Math.max(0, Math.round(explicitMembers ?? countedMembers)),
+        broadcastOnly: Boolean(val.broadcastOnly ?? val.isBroadcastOnly ?? false),
+        isActive: val.isActive !== false && val.active !== false,
+        createdAt: parseTimestamp(val.createdAt) ?? parseTimestamp(val.timestamp),
+        updatedAt: parseTimestamp(val.updatedAt),
+        rawPath: `${src.rootPath}/${id}`,
+        raw: val,
+      });
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0));
+}
+
+export function normalizeCommunityPosts(rawNode: unknown): CommunityPostItem[] {
+  if (!isRecord(rawNode)) return [];
+  const results: CommunityPostItem[] = [];
+
+  const pushPost = (communityId: string, postId: string, val: Record<string, unknown>, rawPath: string) => {
+    const rawMedia = readString(val, ['mediaUrl', 'imageUrl', 'audioUrl', 'pdfUrl', 'url']);
+    results.push({
+      id: postId,
+      communityId: readString(val, ['communityId', 'channelId'], communityId),
+      authorUid: readString(val, ['authorUid', 'uid', 'senderUid', 'hostUid'], 'admin'),
+      authorName: readString(val, ['authorName', 'senderName', 'userName', 'name'], 'Admin'),
+      type: normalizeBroadcastMediaType(val.type ?? val.mediaType ?? val.postType),
+      text: readString(val, ['text', 'message', 'content', 'body', 'caption']),
+      mediaUrl: isSafeHttpUrl(rawMedia) ? rawMedia : '',
+      mediaTitle: readString(val, ['mediaTitle', 'fileName', 'title']),
+      meetingId: readString(val, ['meetingId']),
+      isBroadcast: Boolean(val.isBroadcast ?? false),
+      createdAt: parseTimestamp(val.createdAt) ?? parseTimestamp(val.timestamp),
+      rawPath,
+      raw: val,
+    });
+  };
+
+  for (const [key, val] of Object.entries(rawNode)) {
+    if (!isRecord(val)) continue;
+    const looksDirect = 'text' in val || 'message' in val || 'content' in val || 'communityId' in val;
+    if (looksDirect) {
+      pushPost('general', key, val, `communityPosts/${key}`);
+    } else {
+      for (const [postId, postVal] of Object.entries(val)) {
+        if (!isRecord(postVal)) continue;
+        pushPost(key, postId, postVal, `communityPosts/${key}/${postId}`);
+      }
+    }
+  }
+
+  return results.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+}
+
+export function normalizeInAppBroadcasts(
+  sources: Array<{ rootPath: string; data: unknown }>
+): InAppBroadcastAlert[] {
+  const byId = new Map<string, InAppBroadcastAlert>();
+  for (const src of sources) {
+    if (!isRecord(src.data)) continue;
+    for (const [id, val] of Object.entries(src.data)) {
+      if (!isRecord(val) || byId.has(id)) continue;
+      const rawMedia = readString(val, ['mediaUrl', 'imageUrl', 'audioUrl', 'pdfUrl']);
+      const rawScope = readString(val, ['targetScope', 'scope', 'audience'], 'all').toLowerCase();
+      byId.set(id, {
+        id,
+        title: readString(val, ['title', 'heading'], 'Instant Broadcast'),
+        message: readString(val, ['message', 'body', 'text']),
+        type: normalizeBroadcastMediaType(val.type ?? val.mediaType),
+        targetScope: rawScope === 'community' ? 'community' : 'all',
+        communityId: readString(val, ['communityId']),
+        communityName: readString(val, ['communityName']),
+        mediaUrl: isSafeHttpUrl(rawMedia) ? rawMedia : '',
+        mediaTitle: readString(val, ['mediaTitle', 'fileName']),
+        meetingId: readString(val, ['meetingId']),
+        sentPush: Boolean(val.sentPush ?? val.pushSent ?? false),
+        createdBy: readString(val, ['createdBy', 'authorName'], 'Admin'),
+        createdAt: parseTimestamp(val.createdAt) ?? parseTimestamp(val.timestamp),
+        rawPath: `${src.rootPath}/${id}`,
+        raw: val,
+      });
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+}
+
+export function buildMeetingAuditLedger(params: {
+  liveMeetings: LiveMeetingItem[];
+  transactions: NormalizedTransaction[];
+  meetingAttendance: MeetingAttendanceRecord[];
+  userMap: Map<string, NormalizedUser>;
+}): MeetingAuditRow[] {
+  const { liveMeetings, transactions, meetingAttendance, userMap } = params;
+
+  const meetingMap = new Map<string, LiveMeetingItem>();
+  liveMeetings.forEach((m) => meetingMap.set(m.id, m));
+
+  // Collect all unique meeting IDs referenced in meetings, attendance, or meeting transactions
+  const allMeetingIds = new Set<string>(liveMeetings.map((m) => m.id));
+  meetingAttendance.forEach((rec) => {
+    if (rec.meetingId) allMeetingIds.add(rec.meetingId);
+  });
+
+  const txByMeeting = new Map<
+    string,
+    {
+      payoutSum: number;
+      payoutCount: number;
+      rewardSum: number;
+      rewardCount: number;
+      paidChatSum: number;
+      paidVoiceSum: number;
+      giftsSum: number;
+    }
+  >();
+
+  const ensureTxBucket = (mid: string) => {
+    let bucket = txByMeeting.get(mid);
+    if (!bucket) {
+      bucket = {
+        payoutSum: 0,
+        payoutCount: 0,
+        rewardSum: 0,
+        rewardCount: 0,
+        paidChatSum: 0,
+        paidVoiceSum: 0,
+        giftsSum: 0,
+      };
+      txByMeeting.set(mid, bucket);
+    }
+    return bucket;
+  };
+
+  for (const tx of transactions) {
+    const mid = readString(tx.raw, ['meetingId', 'roomId', 'sessionId']);
+    if (!mid) continue;
+    allMeetingIds.add(mid);
+    const bucket = ensureTxBucket(mid);
+    const rt = tx.rawType.toUpperCase();
+    const combined = `${rt} ${tx.reason}`.toUpperCase();
+
+    if (
+      rt === 'MEETING_ATTENDANCE_PAYOUT' ||
+      combined.includes('MEETING_ATTENDANCE_PAYOUT')
+    ) {
+      bucket.payoutSum += tx.amount;
+      bucket.payoutCount += 1;
+    } else if (
+      rt === 'MEETING_ATTENDANCE_REWARD' ||
+      combined.includes('MEETING_ATTENDANCE_REWARD')
+    ) {
+      bucket.rewardSum += tx.amount;
+      bucket.rewardCount += 1;
+    } else if (
+      rt.includes('PAID_LIVE_CHAT') ||
+      rt.includes('MEETING_CHAT') ||
+      combined.includes('PAID LIVE CHAT')
+    ) {
+      bucket.paidChatSum += tx.amount;
+    } else if (
+      rt.includes('PAID_VOICE') ||
+      rt.includes('MIC_QUESTION') ||
+      combined.includes('VOICE QUESTION') ||
+      combined.includes('MIC QUESTION')
+    ) {
+      bucket.paidVoiceSum += tx.amount;
+    } else if (tx.ledgerType === 'gift' || rt.includes('GIFT')) {
+      bucket.giftsSum += tx.amount;
+    }
+  }
+
+  const attendanceByMeeting = new Map<string, { minutes: number; coins: number; hostName: string; title: string }>();
+  for (const rec of meetingAttendance) {
+    if (!rec.meetingId) continue;
+    const prev = attendanceByMeeting.get(rec.meetingId) || {
+      minutes: 0,
+      coins: 0,
+      hostName: rec.hostName,
+      title: rec.meetingTitle,
+    };
+    prev.minutes += rec.totalActiveMinutes;
+    prev.coins += rec.coinsEarned;
+    attendanceByMeeting.set(rec.meetingId, prev);
+  }
+
+  const rows: MeetingAuditRow[] = [];
+  for (const meetingId of allMeetingIds) {
+    const meeting = meetingMap.get(meetingId);
+    const txStats = txByMeeting.get(meetingId);
+    const attStats = attendanceByMeeting.get(meetingId);
+
+    const hostUid = meeting?.hostUid ?? '';
+    const hostUser = hostUid ? userMap.get(hostUid) : undefined;
+    const hostName = hostUser?.name || meeting?.hostName || attStats?.hostName || 'Host';
+    const raw = meeting?.raw ?? {};
+
+    const startingCoinBalance =
+      readNumber(raw, [
+        'hostStartingCoinBalance',
+        'hostStartingCoins',
+        'startingCoinBalance',
+        'initialHostCoins',
+      ]) ??
+      hostUser?.coins ??
+      0;
+
+    const totalAttendeeMinutesFunded =
+      readNumber(raw, ['totalAttendeeMinutesFunded', 'fundedMinutes']) ??
+      Math.round((attStats?.minutes ?? 0) * 10) / 10;
+
+    const explicitHostDeducted = readNumber(raw, [
+      'hostDeductedCoins',
+      'attendancePayoutCoins',
+      'totalHostDeductedCoins',
+    ]);
+    const hostDeductedCoins =
+      txStats && txStats.payoutCount > 0
+        ? Math.round(txStats.payoutSum)
+        : Math.round(explicitHostDeducted ?? attStats?.coins ?? 0);
+
+    const explicitAttendeeCredited = readNumber(raw, [
+      'attendeeCreditedCoins',
+      'attendanceRewardCoins',
+      'totalAttendeeCreditedCoins',
+    ]);
+    const attendeeCreditedCoins =
+      txStats && txStats.rewardCount > 0
+        ? Math.round(txStats.rewardSum)
+        : Math.round(explicitAttendeeCredited ?? attStats?.coins ?? 0);
+
+    const varianceCoins = hostDeductedCoins - attendeeCreditedCoins;
+
+    const hostPaidChatCoinsEarned = Math.round(
+      (txStats?.paidChatSum ?? 0) || (readNumber(raw, ['paidChatCoinsEarned', 'chatCoinsEarned']) ?? 0)
+    );
+    const hostPaidVoiceCoinsEarned = Math.round(
+      (txStats?.paidVoiceSum ?? 0) || (readNumber(raw, ['paidVoiceCoinsEarned', 'voiceQuestionCoinsEarned']) ?? 0)
+    );
+    const hostGiftsCoinsEarned = Math.round(
+      (txStats?.giftsSum ?? 0) || (readNumber(raw, ['giftsCoinsEarned', 'giftCoinsEarned']) ?? 0)
+    );
+
+    rows.push({
+      meetingId,
+      meetingTitle: meeting?.title || attStats?.title || meetingId,
+      hostUid,
+      hostName,
+      status: meeting?.status ?? 'ended',
+      startedAt: meeting?.startedAt ?? meeting?.scheduledAt ?? null,
+      startingCoinBalance: Math.round(startingCoinBalance),
+      totalAttendeeMinutesFunded,
+      hostDeductedCoins,
+      attendeeCreditedCoins,
+      varianceCoins,
+      hostPaidChatCoinsEarned,
+      hostPaidVoiceCoinsEarned,
+      hostGiftsCoinsEarned,
+      totalHostCoinsEarned:
+        hostPaidChatCoinsEarned + hostPaidVoiceCoinsEarned + hostGiftsCoinsEarned,
+      payoutTxCount: txStats?.payoutCount ?? 0,
+      rewardTxCount: txStats?.rewardCount ?? 0,
+    });
+  }
+
+  return rows.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+}
+
+export function exportMeetingAuditCsv(rows: MeetingAuditRow[]): void {
+  const headers = [
+    'Meeting ID',
+    'Meeting Topic',
+    'Host UID',
+    'Host Name',
+    'Status',
+    'Host Starting Coins',
+    'Attendee-Minutes Funded',
+    'Host Deducted (MEETING_ATTENDANCE_PAYOUT)',
+    'Attendees Credited (MEETING_ATTENDANCE_REWARD)',
+    'Variance (Host - Attendee)',
+    'Paid Chat Coins Earned',
+    'Paid Voice Coins Earned',
+    'Gifts Coins Earned',
+    'Total Host Coins Earned',
+  ];
+
+  const csvRows = rows.map((r) =>
+    [
+      r.meetingId,
+      r.meetingTitle,
+      r.hostUid,
+      r.hostName,
+      r.status,
+      r.startingCoinBalance,
+      r.totalAttendeeMinutesFunded,
+      r.hostDeductedCoins,
+      r.attendeeCreditedCoins,
+      r.varianceCoins,
+      r.hostPaidChatCoinsEarned,
+      r.hostPaidVoiceCoinsEarned,
+      r.hostGiftsCoinsEarned,
+      r.totalHostCoinsEarned,
+    ]
+      .map(escapeCsvCell)
+      .join(',')
+  );
+
+  const csvContent = ['\uFEFF' + headers.map(escapeCsvCell).join(','), ...csvRows].join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute(
+    'download',
+    `honeybee-meeting-coin-audit-${new Date().toISOString().slice(0, 10)}.csv`
+  );
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+

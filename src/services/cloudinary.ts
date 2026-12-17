@@ -121,3 +121,34 @@ export function uploadApkToCloudinary(
   });
 }
 
+export async function uploadRawAssetToCloudinary(file: File): Promise<CloudinaryRawUploadResult> {
+  if (file.size > 20 * 1024 * 1024) {
+    throw new Error('File exceeds the 20 MB upload limit.');
+  }
+  const { cloudinary } = getRuntimeConfig();
+  const rawEndpoint = `https://api.cloudinary.com/v1_1/${cloudinary.cloudName}/raw/upload`;
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('upload_preset', cloudinary.uploadPreset);
+
+  const response = await fetch(rawEndpoint, {
+    method: 'POST',
+    body: formData,
+  });
+  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok || typeof data.secure_url !== 'string') {
+    const errObj = data.error as Record<string, unknown> | undefined;
+    const msg =
+      (errObj && typeof errObj.message === 'string' ? errObj.message : null) ||
+      `Upload failed (${response.status})`;
+    throw new Error(msg);
+  }
+  return {
+    secureUrl: data.secure_url,
+    publicId: typeof data.public_id === 'string' ? data.public_id : '',
+    bytes: typeof data.bytes === 'number' ? data.bytes : file.size,
+    originalFilename:
+      typeof data.original_filename === 'string' ? data.original_filename : file.name,
+  };
+}

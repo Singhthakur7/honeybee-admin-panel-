@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Bot,
   CheckCircle2,
   Edit3,
@@ -9,6 +11,7 @@ import {
   KeyRound,
   Mic,
   Plus,
+  Radio,
   RefreshCw,
   Save,
   Sparkles,
@@ -54,6 +57,7 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
     saveGroqApiKey,
     saveAnshikaConfig,
     saveAiPersona,
+    reorderAiPersonas,
     toggleAiPersonaFreeMode,
     deleteAiPersona,
     addPersonaPhoto,
@@ -101,6 +105,9 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
   const [botOnline, setBotOnline] = useState(true);
   const [botActive, setBotActive] = useState(true);
   const [botFreeAi, setBotFreeAi] = useState(false);
+  const [botShowInLiveTab, setBotShowInLiveTab] = useState(true);
+  const [botSortOrder, setBotSortOrder] = useState('1');
+  const [reorderingBotId, setReorderingBotId] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savingBot, setSavingBot] = useState(false);
 
@@ -223,6 +230,8 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
     setBotOnline(true);
     setBotActive(true);
     setBotFreeAi(false);
+    setBotShowInLiveTab(true);
+    setBotSortOrder(String(aiPersonas.length + 1));
   };
 
   const handleEditBot = (bot: AiPersona) => {
@@ -238,6 +247,8 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
     setBotOnline(bot.isOnline);
     setBotActive(bot.isActive);
     setBotFreeAi(Boolean(bot.isFreeAI));
+    setBotShowInLiveTab(bot.showInLiveTab !== false);
+    setBotSortOrder(String(bot.sortOrder < 999 ? bot.sortOrder : aiPersonas.length + 1));
     setGalleryBotId(bot.id);
   };
 
@@ -284,16 +295,18 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
         isOnline: botOnline,
         isActive: botActive,
         isFreeAI: botFreeAi,
+        sortOrder: Math.max(1, Math.round(Number(botSortOrder) || aiPersonas.length + 1)),
+        showInLiveTab: botShowInLiveTab,
       });
 
       toast(
         'success',
-        editingBotId ? 'AI Chatbot updated' : 'AI Chatbot created'
+        editingBotId ? 'AI Companion updated' : 'AI Companion created'
       );
       setGalleryBotId(id);
       resetBotForm();
     } catch (err) {
-      toast('error', 'Failed to save AI Chatbot', toSafeErrorMessage(err));
+      toast('error', 'Failed to save AI Companion', toSafeErrorMessage(err));
     } finally {
       setSavingBot(false);
     }
@@ -301,7 +314,7 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
 
   const handleQuickToggleBot = async (
     bot: AiPersona,
-    field: 'isOnline' | 'isActive'
+    field: 'isOnline' | 'isActive' | 'showInLiveTab'
   ) => {
     try {
       await saveAiPersona({
@@ -317,10 +330,29 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
         isOnline: field === 'isOnline' ? !bot.isOnline : bot.isOnline,
         isActive: field === 'isActive' ? !bot.isActive : bot.isActive,
         isFreeAI: bot.isFreeAI,
+        sortOrder: bot.sortOrder < 999 ? bot.sortOrder : undefined,
+        showInLiveTab: field === 'showInLiveTab' ? !bot.showInLiveTab : bot.showInLiveTab,
       });
       toast('info', `Updated ${bot.name}`);
     } catch (err) {
-      toast('error', 'Failed to toggle AI bot', toSafeErrorMessage(err));
+      toast('error', 'Failed to toggle AI companion', toSafeErrorMessage(err));
+    }
+  };
+
+  const handleMoveBotOrder = async (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= aiPersonas.length) return;
+    const orderedIds = aiPersonas.map((b) => b.id);
+    const [moved] = orderedIds.splice(index, 1);
+    orderedIds.splice(targetIdx, 0, moved);
+    setReorderingBotId(moved);
+    try {
+      await reorderAiPersonas(orderedIds);
+      toast('success', 'AI Companion Live order updated');
+    } catch (err) {
+      toast('error', 'Reorder failed', toSafeErrorMessage(err));
+    } finally {
+      setReorderingBotId(null);
     }
   };
 
@@ -763,7 +795,7 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="hb-glass-input flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer">
               <span className="text-xs font-medium text-zinc-200">Show Online Now</span>
               <input
@@ -774,7 +806,7 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
               />
             </label>
             <label className="hb-glass-input flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer">
-              <span className="text-xs font-medium text-zinc-200">Active in App</span>
+              <span className="text-xs font-medium text-zinc-200">Enabled in App</span>
               <input
                 type="checkbox"
                 checked={botActive}
@@ -782,23 +814,46 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
                 className="h-4 w-4 rounded accent-purple-500"
               />
             </label>
-            <label className="flex items-center justify-between gap-2 rounded-xl bg-emerald-500/15 px-3.5 py-2.5 cursor-pointer">
-              <div>
-                <span className="block text-xs font-semibold text-emerald-300">
-                  Free AI (0 Coins)
-                </span>
-                <span className="block text-[10px] text-emerald-200/80">
-                  FREE • 0 Coins chat
-                </span>
-              </div>
+            <label className="hb-glass-input flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer">
+              <span className="text-xs font-medium text-zinc-200">Pin to Top of Live Tab</span>
               <input
                 type="checkbox"
-                checked={botFreeAi}
-                onChange={(e) => setBotFreeAi(e.target.checked)}
-                className="h-4 w-4 rounded accent-emerald-400"
+                checked={botShowInLiveTab}
+                onChange={(e) => setBotShowInLiveTab(e.target.checked)}
+                className="h-4 w-4 rounded accent-amber-500"
               />
             </label>
+            <div className="hb-glass-input flex items-center justify-between gap-2 rounded-xl px-3.5 py-2">
+              <label htmlFor="bot-sort-order" className="text-xs font-medium text-zinc-200">
+                Live Tab Order #
+              </label>
+              <input
+                id="bot-sort-order"
+                type="number"
+                min={1}
+                value={botSortOrder}
+                onChange={(e) => setBotSortOrder(e.target.value)}
+                className="w-20 rounded-lg border border-white/[0.1] bg-[#090B10] px-2.5 py-1 text-right font-mono text-xs font-semibold text-amber-300 tabular-nums focus:border-amber-500/60 focus:outline-none"
+              />
+            </div>
           </div>
+
+          <label className="flex items-center justify-between gap-2 rounded-xl bg-emerald-500/15 px-3.5 py-2.5 cursor-pointer">
+            <div>
+              <span className="block text-xs font-semibold text-emerald-300">
+                Free AI (0 Coins)
+              </span>
+              <span className="block text-[10px] text-emerald-200/80">
+                FREE • 0 Coins chat for users
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={botFreeAi}
+              onChange={(e) => setBotFreeAi(e.target.checked)}
+              className="h-4 w-4 rounded accent-emerald-400"
+            />
+          </label>
 
           <button
             type="submit"
@@ -839,9 +894,10 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
               </div>
             ) : (
               <div className="divide-y divide-white/[0.06]">
-                {aiPersonas.map((bot) => {
+                {aiPersonas.map((bot, idx) => {
                   const photoCount = (personaGalleries[bot.id] ?? []).length;
                   const isGallerySelected = galleryBotId === bot.id;
+                  const isReordering = reorderingBotId === bot.id;
                   return (
                     <div
                       key={bot.id}
@@ -850,6 +906,32 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
                       }`}
                     >
                       <div className="flex items-start gap-3 min-w-0">
+                        <div className="flex flex-col items-center gap-0.5 shrink-0 pt-0.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0 || isReordering}
+                            onClick={() => void handleMoveBotOrder(idx, -1)}
+                            title="Move up in Live tab"
+                            aria-label={`Move ${bot.name} up`}
+                            className="rounded p-1 text-zinc-400 hover:bg-white/[0.08] hover:text-amber-300 disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="font-mono text-[10px] font-bold text-zinc-400 tabular-nums">
+                            #{idx + 1}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={idx === aiPersonas.length - 1 || isReordering}
+                            onClick={() => void handleMoveBotOrder(idx, 1)}
+                            title="Move down in Live tab"
+                            aria-label={`Move ${bot.name} down`}
+                            className="rounded p-1 text-zinc-400 hover:bg-white/[0.08] hover:text-amber-300 disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
                         <UserAvatar
                           src={bot.photoUrl}
                           name={bot.name}
@@ -864,7 +946,7 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-semibold text-zinc-100">{bot.name}</p>
                             {bot.isFreeAI ? (
-                              <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)]">
+                              <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-emerald-300">
                                 FREE • 0 Coins
                               </span>
                             ) : (
@@ -892,6 +974,19 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void handleQuickToggleBot(bot, 'showInLiveTab')}
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+                            bot.showInLiveTab
+                              ? 'bg-amber-500/15 text-amber-300'
+                              : 'bg-zinc-800 text-zinc-400'
+                          }`}
+                        >
+                          <Radio className="h-3 w-3" />
+                          {bot.showInLiveTab ? 'Live Tab' : 'Hidden in Live'}
+                        </button>
+
                         {/* Prominent Free AI (0 Coins) Switch */}
                         <button
                           type="button"
@@ -913,7 +1008,7 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
                                 toast('error', 'Failed to toggle Free AI mode', toSafeErrorMessage(err))
                               )
                           }
-                          className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold transition-all ${
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold transition-all whitespace-nowrap ${
                             bot.isFreeAI
                               ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
                               : 'bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]'
@@ -924,13 +1019,13 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
                               bot.isFreeAI ? 'bg-emerald-400' : 'bg-zinc-500'
                             }`}
                           />
-                          Free AI (0 Coins): {bot.isFreeAI ? 'ON' : 'OFF'}
+                          Free AI: {bot.isFreeAI ? 'ON' : 'OFF'}
                         </button>
 
                         <button
                           type="button"
                           onClick={() => void handleQuickToggleBot(bot, 'isOnline')}
-                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
                             bot.isOnline
                               ? 'bg-emerald-500/15 text-emerald-400'
                               : 'bg-zinc-800 text-zinc-400'
@@ -943,19 +1038,19 @@ export function AiChatbotsModule({ onPreviewImage }: AiChatbotsModuleProps) {
                         <button
                           type="button"
                           onClick={() => void handleQuickToggleBot(bot, 'isActive')}
-                          className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                          className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
                             bot.isActive
                               ? 'bg-purple-500/15 text-purple-300'
                               : 'bg-zinc-800 text-zinc-400'
                           }`}
                         >
-                          {bot.isActive ? 'Active' : 'Paused'}
+                          {bot.isActive ? 'Enabled' : 'Disabled'}
                         </button>
 
                         <button
                           type="button"
                           onClick={() => setGalleryBotId(bot.id)}
-                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
                             isGallerySelected
                               ? 'bg-purple-500/25 text-purple-200'
                               : 'bg-white/[0.06] text-zinc-300 hover:text-purple-300'
